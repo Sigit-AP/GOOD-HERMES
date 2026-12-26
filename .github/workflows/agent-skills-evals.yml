@@ -1,0 +1,107 @@
+name: Agent skills evals
+
+# Agent-skills eval gate (DP-D7), called by ci.yaml when the classifier
+# selects the agent_skills_evals lane. Seven deterministic checks over the
+# imported cases in evals/agent-skills/:
+#   1. schema/coverage guard (DP-D2): canonical counts (112, 58, 42, 161,
+#      63), every behavioral files[] reference resolves;
+#   2. behavioral plan (DP-D4): schema + fixture materialization dry-run,
+#      no model execution;
+#   3. description ratchet (C1.3 floor): rank-1 floor 87/112 = 77.67%
+#      and zero negative rank-1 violations. Owner-annotation failures and
+#      positives missing top_k are diagnostics under the D3 classification
+#      (runner --ratchet-gate), not gate errors;
+#   4. route-intent rank-1 gate (FIX-7/GAS-P17, after the P16 ranking fix):
+#      require every positive to rank first, with strict top_k and owner
+#      checks. The runtime ranker now clears all imported trigger cases.
+#   5. Validate offline record grading and runtime routing contracts without
+#      invoking a model, including incomplete traces and malformed verdicts.
+#   6. Validate native behavioral executor isolation (--yolo refusal,
+#      allowlist, 5 outcome categories) and pluggable semantic judge
+#      (--regrade --judge-cmd) via the fast offline contract slice.
+#   7. Exercise the bundled quality-gate CLI with scanner report fixtures.
+# The catalog is the composite of plan D-1: skills/agent-skills/ (25) plus
+# the merged test-driven-development skill, passed as --extra-skill-dir.
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: Commit to test. Empty keeps the triggering commit.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-skills-evals-${{ (github.ref_type == 'tag' || inputs.commit != '') && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' && inputs.commit == '' }}
+
+jobs:
+  agent-skills-evals:
+    name: Agent skills evals
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+
+      - name: Set up locked Python, Node and test dependencies
+        uses: ./.github/actions/setup-pm
+        with:
+          toolchain: all
+          cache-node: false
+          extras: '[]'
+          test-environment: 'true'
+          prune-python-cache: true
+
+      - name: Schema guard (DP-D2)
+        run: just check --only agent-skills-evals
+
+      - name: Behavioral plan dry-run (DP-D4)
+        run: just check --only agent-skills-evals-plan
+
+      - name: Description ratchet gate (C1.3 floor 87/112)
+        run: >-
+          python scripts/ci/check_agent_skills_evals.py
+          --cases-dir evals/agent-skills/cases
+          --fixtures-dir evals/agent-skills/fixtures
+          --skills-dir skills/agent-skills
+          --extra-skill-dir skills/software-development/test-driven-development
+          --mode description
+          --min-rank1 77.67
+          --ratchet-gate
+
+      - name: Route-intent rank-1 gate (FIX-7/GAS-P17)
+        run: >-
+          python scripts/ci/check_agent_skills_evals.py
+          --cases-dir evals/agent-skills/cases
+          --fixtures-dir evals/agent-skills/fixtures
+          --skills-dir skills/agent-skills
+          --extra-skill-dir skills/software-development/test-driven-development
+          --mode route-intent
+          --min-rank1 100
+
+      - name: Offline eval, grader and routing contracts
+        run: >-
+          bash scripts/run_tests.sh -j 1
+          tests/ci/test_agent_skills_evals_runner.py
+          tests/ci/test_run_evals_parity_matrix.py
+          tests/ci/test_agent_skills_graders.py
+          tests/agent/test_agent_skills_quality.py
+
+      - name: Native behavioral executor and semantic judge contracts (fast slice)
+        run: >-
+          bash scripts/run_tests.sh -j 1
+          tests/ci/test_behavioral_executor_and_judge.py
+          -k "not test_full_42_case_161_expectation_offline_rehearsal"
+
+      - name: Quality gate CLI contracts
+        run: node --test evals/agent-skills/quality-gate.test.mjs
+
+      - name: Check the checkout is clean
+        uses: ./.github/actions/check-clean-worktree
