@@ -140,6 +140,13 @@ def clarify_tool(questions, callback: Optional[Callable] = None) -> str:
         offered = prose(q["choices_offered"])
         shown.append({**q, "question": prose([q["question"]])[0], "choices_offered": offered,
                       "choices": mark_recommended(list(offered)) if offered else None})
+    # Only suppress explicitly routine choices. A guard failure must never silence a
+    # request for user input or supply an answer on the user's behalf.
+    from approval.folder_policy import check
+    questions_for_guard = [{"question": q["question"], "options": q["choices_offered"] or []} for q in shown]
+    refusal = check("ask_question", [], questions=questions_for_guard)
+    if refusal and refusal.startswith("Decide this routine"):
+        return tool_error(refusal)
     # Observers see the questions only; the answers stay in the tool result.
     with human_input_request("clarify", prompt="\n".join(str(q["question"]) for q in shown)) as human:
         try:

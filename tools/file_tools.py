@@ -695,6 +695,9 @@ def read_file_tool(path: str, offset: int = 1, limit: int = DEFAULT_READ_LIMIT, 
 
         # A read on a FIFO/socket blocks until the exec timeout: a self-shipped DoS.
         if _file_ops_uses_host_paths(_get_file_ops(task_id)):
+            from approval.folder_policy import check
+            if refusal := check("read_file", [_resolved]):
+                return tool_error(refusal)
             kind = _special_file_kind(_resolved)
             if kind is not None:
                 return json.dumps({
@@ -833,6 +836,12 @@ def _resolve_or_none(filepath: str, task_id: str, *, entry: bool = False) -> str
         return None
 
 
+def _folder_write_error(paths, task_id):
+    from approval.folder_policy import check
+    return check("write_file", lambda: [_resolve_entry_for_task(p, task_id) for p in paths],
+                 host=lambda: _file_ops_uses_host_paths(_get_file_ops(task_id)))
+
+
 def _write_precheck_error(paths: list[str], content_paths: list[str], task_id: str,
                           cross_profile: bool) -> str | None:
     """Run the shared write/patch guards in order; return the first error string.
@@ -850,7 +859,8 @@ def _write_precheck_error(paths: list[str], content_paths: list[str], task_id: s
         err = _check_binary_document_write(p, task_id)
         if err:
             return err
-    return (_check_protected_instruction_write(paths, task_id)
+    return (_folder_write_error(paths, task_id)
+            or _check_protected_instruction_write(paths, task_id)
             or _check_approval_required_write(paths, task_id))
 
 
@@ -937,6 +947,7 @@ def write_file_tool(path: str, content: str, task_id: str = "default",
     # write_file checks the binary-document guard before the mirror guard.
     err = (_check_sensitive_path(path, task_id)
            or _check_binary_document_write(path, task_id)
+           or _folder_write_error([path], task_id)
            or _check_protected_instruction_write([path], task_id)
            or _check_approval_required_write([path], task_id)
            or (None if cross_profile else _check_cross_profile_path(path, task_id)))

@@ -1576,6 +1576,12 @@ def _pre_exec_block(
             raise _Rejected(_error_json(workdir_error, status="blocked"))
         _refuse_missing_local_workdir(workdir, env)
     if env_type == "local":
+        from approval.folder_policy import check
+        refusal = check("run_command", lambda: [_resolve_command_cwd(
+            workdir=workdir, default_cwd=cwd, session_key=session_key, env_type=env_type, env=env,
+        )], command)
+        if refusal:
+            raise _Rejected(_error_json(refusal, status="blocked"))
         blocked = (self_repo_block(command=command, cwd=cwd, workdir=workdir, session_key=session_key)
                    or locked_skill_block(command=command, cwd=cwd, workdir=workdir, session_key=session_key))
         if blocked:

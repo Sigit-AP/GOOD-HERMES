@@ -400,6 +400,12 @@ def _resolve_entry_for_task(filepath: str, task_id: str = "default") -> Path | P
 
 
 
+def _warning_path(value) -> str:
+    """Keep Windows separators copyable while escaping control characters."""
+    shown = repr(str(value))
+    return shown.replace("\\\\", "\\") if os.name == "nt" and str(value).isprintable() else shown
+
+
 def _path_resolution_warning(filepath: str, resolved: Path | PurePosixPath, task_id: str = "default") -> str | None:
     """Warn when a RELATIVE path resolved OUTSIDE the task's workspace root (the
     edit is about to land in a different checkout than the terminal's cwd).
@@ -425,8 +431,8 @@ def _path_resolution_warning(filepath: str, resolved: Path | PurePosixPath, task
         if resolved.is_relative_to(root):
             return None
         return (
-            f"Relative path {filepath!r} resolved to {str(resolved)!r}, which is "
-            f"OUTSIDE the active workspace ({str(root)!r}). The edit will land in "
+            f"Relative path {_warning_path(filepath)} resolved to {_warning_path(resolved)}, which is "
+            f"OUTSIDE the active workspace ({_warning_path(root)}). The edit will land in "
             f"a different directory than the terminal's cwd. If this is not "
             f"intended (e.g. a git-worktree session writing into the main "
             f"checkout), pass an absolute path under the workspace instead.")

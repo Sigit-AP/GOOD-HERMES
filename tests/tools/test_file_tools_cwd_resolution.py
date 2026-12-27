@@ -91,6 +91,14 @@ def test_absolute_terminal_cwd_used_verbatim(_isolated_cwd, monkeypatch):
     assert resolved == (workspace / "target.py")
 
 
+def _sandbox_path(host_path):
+    # A Linux container has no drive letters. On Windows use the same symlink
+    # rooted on the host drive, spelled as a POSIX absolute path in the sandbox.
+    if os.name == "nt":
+        return PurePosixPath(os.path.splitdrive(host_path.as_posix())[1])
+    return host_path
+
+
 def test_container_absolute_input_path_does_not_follow_host_symlink(tmp_path, monkeypatch):
     """Docker paths are sandbox-local and must not be host-dereferenced.
 
@@ -103,6 +111,9 @@ def test_container_absolute_input_path_does_not_follow_host_symlink(tmp_path, mo
     host_project.mkdir()
     container_mount = tmp_path / "workspace-projects"
     container_mount.symlink_to(host_project, target_is_directory=True)
+    assert container_mount.samefile(host_project)
+    container_mount = _sandbox_path(container_mount)
+    host_project = _sandbox_path(host_project)
     monkeypatch.setattr(terminal_tool, "_get_env_config", lambda: {"env_type": "docker"})
     monkeypatch.setattr(terminal_tool, "_active_environments", {})
 
@@ -126,6 +137,9 @@ def test_container_relative_path_keeps_container_cwd_symlink(tmp_path, monkeypat
     host_project.mkdir()
     container_mount = tmp_path / "workspace-projects"
     container_mount.symlink_to(host_project, target_is_directory=True)
+    assert container_mount.samefile(host_project)
+    container_mount = _sandbox_path(container_mount)
+    host_project = _sandbox_path(host_project)
     monkeypatch.setattr(terminal_tool, "_get_env_config", lambda: {"env_type": "docker"})
     monkeypatch.setattr(terminal_tool, "_active_environments", {})
     terminal_tool.record_session_cwd("default", str(container_mount))

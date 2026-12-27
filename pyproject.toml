@@ -772,6 +772,7 @@ include = [
 ]
 
 [tool.setuptools.package-data]
+"approval.folder_policy" = ["engine/*.js"]
 hermes_cli = [
   "observability/schemas/*.json",
   "data/*.json",
