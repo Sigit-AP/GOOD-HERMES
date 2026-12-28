@@ -24,14 +24,41 @@ if (![string]::Equals((Split-Path -Parent $stage), (Resolve-Path -LiteralPath $r
 try {
     $name = "good-hermes-win32-$architecture.tar.gz"
     $download = Join-Path $stage $name
-    if ($Archive) {
-        Copy-Item -LiteralPath $Archive -Destination $download
-        Copy-Item -LiteralPath ($Archive + '.sha256') -Destination ($download + '.sha256')
-    } else {
+    if (!$Archive) {
         $releasesUrl = 'https://github.com/Sigit-AP/GOOD-HERMES/releases'
         $base = if ($Version -eq 'latest') { "$releasesUrl/latest/download" } else { "$releasesUrl/download/$Version" }
-        Invoke-WebRequest -UseBasicParsing -Uri "$base/$name" -OutFile $download
-        Invoke-WebRequest -UseBasicParsing -Uri "$base/$name.sha256" -OutFile ($download + '.sha256')
+    }
+    function Copy-ReleaseAsset([string]$Suffix, [string]$Destination) {
+        if ($Archive) {
+            Copy-Item -LiteralPath ($Archive + $Suffix) -Destination $Destination
+        } else {
+            Invoke-WebRequest -UseBasicParsing -Uri "$base/$name$Suffix" -OutFile $Destination
+        }
+    }
+    Copy-ReleaseAsset '.sha256' ($download + '.sha256')
+    $parts = '0'
+    if (!$Archive -or (Test-Path -LiteralPath ($Archive + '.parts') -PathType Leaf)) {
+        $partsFile = Join-Path $stage 'parts'
+        Copy-ReleaseAsset '.parts' $partsFile
+        $parts = (Get-Content -LiteralPath $partsFile -Raw).Trim()
+    }
+    if ($parts -cnotmatch '\A(0|[1-9][0-9]?)\z' -or [int]$parts -gt 64) { throw 'Invalid release parts file' }
+    if ($parts -eq '0') {
+        Copy-ReleaseAsset '' $download
+    } else {
+        $destination = [IO.File]::Create($download)
+        try {
+            $partFile = Join-Path $stage 'part'
+            for ($part = 1; $part -le [int]$parts; $part++) {
+                $suffix = '.part{0:000}' -f $part
+                Copy-ReleaseAsset $suffix $partFile
+                $source = [IO.File]::OpenRead($partFile)
+                try { $source.CopyTo($destination) } finally { $source.Dispose() }
+            }
+            Remove-Item -LiteralPath $partFile
+        } finally {
+            $destination.Dispose()
+        }
     }
     $digest = (Get-Content -LiteralPath ($download + '.sha256') -Raw).Trim().ToLowerInvariant()
     if ($digest -cnotmatch '\A[0-9a-f]{64}\z') { throw 'Invalid SHA-256 sidecar' }

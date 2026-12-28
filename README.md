@@ -174,6 +174,8 @@ a smoke test. Your supervisor controls the service lifecycle.
 Keep the installer, platform archive and its matching `.sha256` file together.
 Run `./install.ps1 -Archive ./good-hermes-win32-x64.tar.gz` on Windows or
 `bash install.sh --archive ./good-hermes-linux-x64.tar.gz` on Linux.
+For a split archive, keep its `.parts` file and every numbered part beside the checksum.
+Pass the same base archive name. The installer reassembles it.
 Rerun the installer to upgrade. To install a particular release, use
 `-Version good-hermes-vX.Y.Z` on Windows or `--version good-hermes-vX.Y.Z` on Linux.
 Config, credentials and permission choices stay in the user profile.

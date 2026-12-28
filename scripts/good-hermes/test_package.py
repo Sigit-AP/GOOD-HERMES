@@ -7,10 +7,23 @@ import tarfile
 import tempfile
 import unittest
 
+from package import split_for_release
+
 SCRIPTS = Path(__file__).resolve().parent
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_parts_preserve_every_byte_in_order(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            archive = Path(scratch) / "native.tar.gz"
+            source = bytes(range(96))
+            archive.write_bytes(source)
+            split_for_release(archive, 31)
+            self.assertFalse(archive.exists())
+            self.assertEqual(Path(f"{archive}.parts").read_text().strip(), "4")
+            rebuilt = b"".join(Path(f"{archive}.part{i:03}").read_bytes() for i in range(1, 5))
+            self.assertEqual(rebuilt, source)
+
     def test_release_archive_contains_executable_and_digest(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)

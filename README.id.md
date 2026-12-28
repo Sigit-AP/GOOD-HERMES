@@ -173,6 +173,8 @@ Supervisor yang Anda pilih mengatur kapan layanan dimulai.
 Letakkan installer, arsip yang cocok, dan file `.sha256` dalam satu folder.
 Di Windows jalankan `./install.ps1 -Archive ./good-hermes-win32-x64.tar.gz`.
 Di Linux jalankan `bash install.sh --archive ./good-hermes-linux-x64.tar.gz`.
+Jika arsip terbagi, simpan file .parts dan semua bagian bernomor bersama checksum.
+Gunakan nama dasar arsip yang sama. Installer merakit bagiannya secara otomatis.
 Jalankan lagi installer untuk upgrade. Gunakan `-Version good-hermes-vX.Y.Z`
 di Windows atau `--version good-hermes-vX.Y.Z` di Linux untuk memilih rilis tertentu.
 Konfigurasi, kredensial, dan pilihan izin tetap di profil pengguna.

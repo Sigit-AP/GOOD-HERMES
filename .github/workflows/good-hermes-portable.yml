@@ -119,8 +119,21 @@ jobs:
         run: |
           set -euo pipefail
           for target in linux-x64 linux-arm64 win32-x64 win32-arm64; do
-            test -s "release/good-hermes-$target.tar.gz"
-            test -s "release/good-hermes-$target.tar.gz.sha256"
+            archive="release/good-hermes-$target.tar.gz"
+            test -s "$archive.sha256"
+            count="$(cat "$archive.parts")"
+            [[ "$count" =~ ^(0|[1-9][0-9]?)$ && "$count" -le 64 ]]
+            if (( count == 0 )); then
+              test -s "$archive"
+            else
+              for (( part = 1; part <= count; part++ )); do
+                printf -v suffix '.part%03d' "$part"
+                test -s "$archive$suffix"
+              done
+            fi
+          done
+          for asset in release/*; do
+            test "$(stat -c %s "$asset")" -lt 2147483648
           done
           cp scripts/good-hermes/install.sh scripts/good-hermes/install.ps1 release/
           gh release create "$RELEASE_TAG" release/* --verify-tag --draft \

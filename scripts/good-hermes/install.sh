@@ -31,14 +31,34 @@ cleanup() {
 }
 trap cleanup EXIT
 name="good-hermes-linux-$arch.tar.gz"
-if [[ -n "$archive" ]]; then
-    cp -- "$archive" "$stage/$name"
-    cp -- "$archive.sha256" "$stage/$name.sha256"
-else
+fetch_asset() {
+    local suffix=$1 dest=$2
+    if [[ -n "$archive" ]]; then
+        cp -- "$archive$suffix" "$dest"
+    else
+        curl -fsSL --retry 3 -o "$dest" "$base/$name$suffix"
+    fi
+}
+if [[ -z "$archive" ]]; then
     base='https://github.com/Sigit-AP/GOOD-HERMES/releases'
     if [[ "$version" == latest ]]; then base="$base/latest/download"; else base="$base/download/$version"; fi
-    curl -fsSL --retry 3 -o "$stage/$name" "$base/$name"
-    curl -fsSL --retry 3 -o "$stage/$name.sha256" "$base/$name.sha256"
+fi
+fetch_asset .sha256 "$stage/$name.sha256"
+parts=0
+if [[ -z "$archive" || -f "$archive.parts" ]]; then
+    fetch_asset .parts "$stage/parts"
+    parts="$(tr -d '\r\n' < "$stage/parts")"
+fi
+[[ "$parts" =~ ^(0|[1-9][0-9]?)$ && "$parts" -le 64 ]] || fail 'Invalid release parts file'
+if (( parts == 0 )); then
+    fetch_asset '' "$stage/$name"
+else
+    for (( part = 1; part <= parts; part++ )); do
+        printf -v suffix '.part%03d' "$part"
+        fetch_asset "$suffix" "$stage/part"
+        cat "$stage/part" >> "$stage/$name"
+    done
+    rm -f -- "$stage/part"
 fi
 digest="$(tr -d '\r\n' < "$stage/$name.sha256")"
 [[ "$digest" =~ ^[a-fA-F0-9]{64}$ ]] || fail 'Invalid SHA-256 sidecar'

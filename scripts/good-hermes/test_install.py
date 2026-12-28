@@ -7,6 +7,8 @@ import tarfile
 import tempfile
 import unittest
 
+from package import split_for_release
+
 SCRIPTS = Path(__file__).resolve().parent
 
 
@@ -54,6 +56,8 @@ class InstallTests(unittest.TestCase):
             self.assertTrue((profile / "marker").is_file())
 
             upgrade_digest = write_archive("build-two")
+            split_for_release(archive, archive.stat().st_size // 3)
+            self.assertFalse(archive.exists())
             self.assertNotEqual(first_digest, upgrade_digest)
             subprocess.run(command, env=env, check=True, stdout=subprocess.PIPE, timeout=60)
             before = launcher.read_bytes()
