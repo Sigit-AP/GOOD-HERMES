@@ -22,8 +22,8 @@ class ArchiveTests(unittest.TestCase):
             (payload / "manifest.json").write_text(
                 '{"target":"linux-x64","runtime":{"commands":{"hermes":"bin/hermes"}}}'
             )
-            (payload / "ui-tui/dist").mkdir(parents=True)
-            (payload / "ui-tui/dist/entry.js").touch()
+            (payload / "hermes-agent/hermes_cli/tui_dist").mkdir(parents=True)
+            (payload / "hermes-agent/hermes_cli/tui_dist/entry.js").touch()
             archive = root / "good-hermes-linux-x64.tar.gz"
             subprocess.run([sys.executable, str(SCRIPTS / "package.py"), str(payload), "linux-x64", str(archive)], check=True)
             self.assertEqual(
@@ -33,7 +33,7 @@ class ArchiveTests(unittest.TestCase):
             with tarfile.open(archive) as bundle:
                 if os.name != "nt":
                     self.assertEqual(bundle.getmember("bin/hermes").mode & 0o755, 0o755)
-                self.assertIn("ui-tui/dist/entry.js", bundle.getnames())
+                self.assertIn("hermes-agent/hermes_cli/tui_dist/entry.js", bundle.getnames())
 
 
 if __name__ == "__main__":

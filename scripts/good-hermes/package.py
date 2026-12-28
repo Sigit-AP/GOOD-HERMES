@@ -1,4 +1,4 @@
-﻿"""Archive the native GOOD-HERMES payload and write its SHA-256 sidecar."""
+"""Archive the native GOOD-HERMES payload and write its SHA-256 sidecar."""
 import argparse
 import hashlib
 import json
@@ -11,7 +11,7 @@ def package(payload: Path, target: str, archive: Path) -> None:
     command = "bin/hermes.exe" if target.startswith("win32-") else "bin/hermes"
     if manifest["target"] != target or manifest["runtime"]["commands"].get("hermes") != command:
         raise ValueError("Payload manifest does not match the requested target")
-    if not (payload / command).is_file() or not (payload / "ui-tui/dist/entry.js").is_file():
+    if not (payload / command).is_file() or not (payload / "hermes-agent/hermes_cli/tui_dist/entry.js").is_file():
         raise ValueError("Payload must contain Hermes CLI and the built TUI")
     if archive.resolve().is_relative_to(payload.resolve()):
         raise ValueError("Archive must be outside the payload")

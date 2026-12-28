@@ -48,13 +48,13 @@ actual="$(sha256sum "$stage/$name")"
 
 mkdir "$stage/payload"
 tar -xzf "$stage/$name" --no-same-owner -C "$stage/payload"
-[[ -x "$stage/payload/bin/hermes" && -f "$stage/payload/ui-tui/dist/entry.js" ]] || fail 'Incomplete payload'
+[[ -x "$stage/payload/bin/hermes" && -f "$stage/payload/hermes-agent/hermes_cli/tui_dist/entry.js" ]] || fail 'Incomplete payload'
 release="$root/releases/$digest"
 if [[ ! -d "$release" ]]; then mv -T -- "$stage/payload" "$release"; fi
-[[ -x "$release/bin/hermes" && -f "$release/ui-tui/dist/entry.js" ]] || fail 'Existing release is incomplete'
+[[ -x "$release/bin/hermes" && -f "$release/hermes-agent/hermes_cli/tui_dist/entry.js" ]] || fail 'Existing release is incomplete'
 tmp_launcher="$(mktemp "$bin/.good-hermes.XXXXXXXX")"
-printf '#!/usr/bin/env bash\nexport HERMES_HOME=%q\nexport HERMES_TUI_DIR=%q\nexec %q "$@"\n' \
-    "$root/profiles/default" "$release/ui-tui" "$release/bin/hermes" > "$tmp_launcher"
+printf '#!/usr/bin/env bash\nexport HERMES_HOME=%q\nunset HERMES_TUI_DIR\nexec %q "$@"\n' \
+    "$root/profiles/default" "$release/bin/hermes" > "$tmp_launcher"
 chmod 755 "$tmp_launcher"
 mv -fT -- "$tmp_launcher" "$bin/good-hermes"
 printf 'Installed %s\n' "$bin/good-hermes"

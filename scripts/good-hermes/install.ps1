@@ -44,11 +44,11 @@ try {
     & (Join-Path $env:SystemRoot 'System32\tar.exe') -xzf $download -C $payload
     if ($LASTEXITCODE -ne 0) { throw 'Could not extract the portable package' }
     $release = Join-Path $releases $digest
-    foreach ($relativePath in @('bin\hermes.exe', 'ui-tui\dist\entry.js')) {
+    foreach ($relativePath in @('bin\hermes.exe', 'hermes-agent\hermes_cli\tui_dist\entry.js')) {
         if (!(Test-Path -LiteralPath (Join-Path $payload $relativePath) -PathType Leaf)) { throw "Incomplete payload. Missing $relativePath" }
     }
     if (!(Test-Path -LiteralPath $release)) { Move-Item -LiteralPath $payload -Destination $release }
-    foreach ($relativePath in @('bin\hermes.exe', 'ui-tui\dist\entry.js')) {
+    foreach ($relativePath in @('bin\hermes.exe', 'hermes-agent\hermes_cli\tui_dist\entry.js')) {
         if (!(Test-Path -LiteralPath (Join-Path $release $relativePath) -PathType Leaf)) { throw "Existing release is incomplete. Missing $relativePath" }
     }
     $launcher = Join-Path $bin 'good-hermes.cmd'
@@ -58,7 +58,7 @@ try {
         'setlocal'
         'set "HERMES_HOME=%~dp0..\profiles\default"'
         'if exist "%~dp0..\profile\folder-permissions.json" set "HERMES_HOME=%~dp0..\profile"'
-        ('set "HERMES_TUI_DIR=%~dp0..\releases\' + $digest + '\ui-tui"')
+        'set "HERMES_TUI_DIR="'
         ('"%~dp0..\releases\' + $digest + '\bin\hermes.exe" %*')
         'exit /b %errorlevel%'
     ) | Set-Content -LiteralPath $newLauncher -Encoding ascii

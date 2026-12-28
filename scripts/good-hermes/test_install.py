@@ -27,7 +27,7 @@ class InstallTests(unittest.TestCase):
                         entry = tarfile.TarInfo("bin/hermes")
                         entry.size, entry.mode = len(script), 0o755
                         bundle.addfile(entry, io.BytesIO(script))
-                    bundle.addfile(tarfile.TarInfo("ui-tui/dist/entry.js"))
+                    bundle.addfile(tarfile.TarInfo("hermes-agent/hermes_cli/tui_dist/entry.js"))
                     bundle.addfile(tarfile.TarInfo(marker))
                 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
                 sidecar.write_text(digest, encoding="ascii")
