@@ -155,10 +155,10 @@ jobs:
           set -euo pipefail
           for target in linux-x64 linux-arm64 win32-x64 win32-arm64; do
             archive="release/good-hermes-$target.tar.gz"
-            digest="$(cat "$archive.sha256")"
-            [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
-            count="$(cat "$archive.parts")"
-            [[ "$count" =~ ^(0|[1-9][0-9]?)$ && "$count" -le 64 ]]
+            digest="$(tr -d '\r\n' < "$archive.sha256")"
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid checksum metadata for $target" >&2; exit 1; }
+            count="$(tr -d '\r\n' < "$archive.parts")"
+            [[ "$count" =~ ^(0|[1-9][0-9]?)$ && "$count" -le 64 ]] || { echo "Invalid part count for $target" >&2; exit 1; }
             if (( count == 0 )); then
               observed="$(sha256sum "$archive" | cut -d' ' -f1)"
             else
@@ -170,7 +170,8 @@ jobs:
               done
               observed="$(cat -- "${parts[@]}" | sha256sum | cut -d' ' -f1)"
             fi
-            [[ "$observed" == "$digest" ]]
+            [[ "$observed" == "$digest" ]] || { echo "Archive checksum mismatch for $target" >&2; exit 1; }
+            printf 'Verified release archive for %s\n' "$target"
           done
           for asset in release/*; do
             test "$(stat -c %s "$asset")" -lt 2147483648
