@@ -425,6 +425,9 @@ def handle_function_call(
     function_name = _LEGACY_TOOL_ALIASES.get(function_name, function_name)
     ids = CallIds(task_id, session_id, tool_call_id, turn_id, api_request_id, conversation_id)
     start = time.monotonic()
+    from approval.profile_permissions import tool_refusal
+    if refusal := tool_refusal(function_name):
+        return tool_error(refusal)
     if refusal := tool_context.hosted_tool_refusal(function_name):
         # Callers outside the agent loop (execute_code RPC, the session kernel, the MCP bridge,
         # connector batches) meet the same allowlist before bridges, connectors or the registry.

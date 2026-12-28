@@ -134,7 +134,11 @@ def _lazy_info_route(session: dict, override: dict) -> dict:
     """``session.info``'s model and provider for a not-yet-built session: the client's sticky pick when it
     sent one (so the client does not clobber it), else the profile's default route."""
     model, provider = (override.get("model"), override.get("provider")) if override else _session_default_route(session)
-    return {"model": model, **({"provider": provider} if provider else {})}
+    from approval.profile_permissions import current_mode, notice
+    with _session_profile_runtime_scope(session, hydrate_secrets=False):
+        mode = current_mode()
+    return {"model": model, **({"provider": provider} if provider else {}),
+            "permission_mode": mode, "permission_notice": notice(mode)}
 
 
 def _restart_completed_failed_agent_build(sid: str, session: dict, failed_ready: threading.Event | None) -> bool:

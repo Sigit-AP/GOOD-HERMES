@@ -135,110 +135,48 @@ Setiap titik gesekan antara Hermes dan [addyosmani/agent-skills](https://github.
 
 ## Panduan Instalasi (Windows, Linux & VPS)
 
-> **Audit Lintas Platform Pra-Rilis:** Seluruh 6 skrip setup & aktivasi (`setup-hermes.ps1`, `setup-hermes.sh`, `scripts/install.ps1`, `scripts/install.sh`, `activate`, `activate.ps1`) lulus pemeriksaan sintaks (`0` error melalui `bash -n` dan PowerShell AST parser), serta `pm/lock.json` menyediakan biner terverifikasi SHA-256 untuk `win32-x64/arm64`, `linux-x64/arm64`, `linux-x64/arm64-musl`, dan `darwin-x64/arm64`. Menggunakan jalur `git clone` di bawah (atau menyetel `HERMES_REPO_URL`) memastikan Anda memasang **GOOD HERMES**, bukan default repo hulu. *(Jalur Linux/VPS diaudit secara statis melalui skrip, lockfile, dan Dockerfile.)*
+Paket portabel GOOD-HERMES memasang CLI, TUI, dan runtime untuk akun pengguna
+saat ini. Git, Python, Node.js, npm, dan npx tidak perlu dipasang di mesin
+pengguna. Targetnya Windows dan Linux glibc, masing-masing x64 dan ARM64.
 
-### Windows (PowerShell Natif — Disarankan)
+Perintah di bawah tersedia setelah rilis portabel diterbitkan. Arsip dan
+checksum dapat diunduh dari [Rilis GOOD-HERMES](https://github.com/Sigit-AP/GOOD-HERMES/releases).
 
-**Prasyarat:** [Git for Windows](https://git-scm.com/download/win) dan PowerShell 5.1+. Python, `uv`, serta seluruh dependensi disiapkan otomatis dengan verifikasi SHA-256.
-
-```powershell
-# 1. Clone repositori GOOD HERMES
-git clone https://github.com/Sigit-AP/GOOD-HERMES.git
-cd GOOD-HERMES
-
-# 2. Izinkan skrip PowerShell lokal (cukup sekali jika dibatasi)
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-
-# 3. Pasang runtime, tool, dan dependensi terverifikasi hash
-.\setup-hermes.ps1
-
-# 4. Aktifkan lingkungan di sesi shell saat ini
-.\activate.ps1
-
-# 5. Konfigurasi provider LLM & mulai jalankan
-hermes setup
-hermes
-```
-
-*(Jika Windows Defender menandai biner Rust `uv.exe` sebagai false positive, masukkan `%LOCALAPPDATA%\hermes\bin` ke daftar pengecualian.)*
-
-<details>
-<summary><b>Alternatif bootstrap satu baris Windows (scripts/install.ps1)</b></summary>
+### Windows PowerShell
 
 ```powershell
-$env:HERMES_REPO_URL = "https://github.com/Sigit-AP/GOOD-HERMES.git"
-$env:HERMES_INSTALL_CHANNEL = "main"
-irm https://raw.githubusercontent.com/Sigit-AP/GOOD-HERMES/main/scripts/install.ps1 | iex
+$installer = Join-Path $env:TEMP 'good-hermes-install.ps1'
+Invoke-WebRequest -UseBasicParsing 'https://github.com/Sigit-AP/GOOD-HERMES/releases/latest/download/install.ps1' -OutFile $installer
+& ([scriptblock]::Create([IO.File]::ReadAllText($installer)))
+good-hermes setup
+good-hermes
 ```
 
-</details>
+### Linux dan VPS Linux melalui SSH
 
----
-
-### Linux (Ubuntu, Debian, Fedora, Arch, WSL2)
-
-**Prasyarat:** `git`, `curl`, `tar`, `bash`, dan `ca-certificates`.
+Jalankan dengan akun biasa. Untuk unduhan, siapkan Bash, curl, tar, dan utilitas
+standar Linux.
 
 ```bash
-# Prasyarat Ubuntu / Debian (lewati jika sudah terpasang)
-sudo apt-get update && sudo apt-get install -y git curl tar ca-certificates
-
-# 1. Clone repositori GOOD HERMES
-git clone https://github.com/Sigit-AP/GOOD-HERMES.git
-cd GOOD-HERMES
-
-# 2. Pasang runtime, tool, launcher (~/.local/bin), dan seluruh skill bawaan
-bash ./setup-hermes.sh
-
-# 3. Aktifkan lingkungan (atau muat ulang shell: source ~/.bashrc)
-source ./activate
-
-# 4. Konfigurasi provider LLM & mulai jalankan
-hermes setup
-hermes
+curl -fsSL https://github.com/Sigit-AP/GOOD-HERMES/releases/latest/download/install.sh | bash
+export PATH="$HOME/.local/bin:$PATH"
+good-hermes setup
+good-hermes
 ```
 
----
+Setelah konfigurasi gateway selesai, gunakan `good-hermes gateway run`
+untuk menjalankannya secara langsung atau lewat supervisor yang sudah Anda pakai.
+Supervisor yang Anda pilih mengatur kapan layanan dimulai.
 
-### VPS / Server Linux Headless
+### Arsip offline dan upgrade
 
-#### Opsi A — Instalasi Ringan Khusus VPS (Lewati Chromium & Driver Desktop)
-
-```bash
-sudo apt-get update && sudo apt-get install -y git curl tar ca-certificates
-
-HERMES_REPO_URL="https://github.com/Sigit-AP/GOOD-HERMES.git" \
-HERMES_INSTALL_CHANNEL="main" \
-curl -fsSL https://raw.githubusercontent.com/Sigit-AP/GOOD-HERMES/main/scripts/install.sh | \
-  bash -s -- --channel main --non-interactive --skip-browser --skip-computer-use --install-gateway-service
-
-source ~/.bashrc
-hermes setup
-hermes doctor
-```
-
-*Atau instalasi runtime minimal dari clone manual:*
-```bash
-git clone https://github.com/Sigit-AP/GOOD-HERMES.git
-cd GOOD-HERMES
-bash ./setup-hermes.sh --runtime-only
-source ./activate
-hermes setup
-```
-
-#### Opsi B — Docker Compose di VPS (Terisolasi + SQLite `3.53.4` Patched)
-
-```bash
-git clone https://github.com/Sigit-AP/GOOD-HERMES.git
-cd GOOD-HERMES
-
-HERMES_UID=$(id -u) HERMES_GID=$(id -g) docker compose up -d --build
-```
-
-> **Catatan Keamanan VPS:** Dashboard hanya aktif di `127.0.0.1:9119`. Akses dari laptop Anda secara aman lewat *SSH tunnel*—jangan pernah membukanya ke `0.0.0.0` tanpa autentikasi:
-> ```bash
-> ssh -L 9119:localhost:9119 user-anda@ip-vps-anda
-> ```
+Letakkan installer, arsip yang cocok, dan file `.sha256` dalam satu folder.
+Di Windows jalankan `./install.ps1 -Archive ./good-hermes-win32-x64.tar.gz`.
+Di Linux jalankan `bash install.sh --archive ./good-hermes-linux-x64.tar.gz`.
+Jalankan lagi installer untuk upgrade. Gunakan `-Version good-hermes-vX.Y.Z`
+di Windows atau `--version good-hermes-vX.Y.Z` di Linux untuk memilih rilis tertentu.
+Konfigurasi, kredensial, dan pilihan izin tetap di profil pengguna.
+Skrip setup kode sumber tetap tersedia untuk pengembangan.
 
 ---
 
@@ -247,16 +185,16 @@ HERMES_UID=$(id -u) HERMES_GID=$(id -g) docker compose up -d --build
 ### Perintah CLI Harian
 
 ```bash
-hermes              # Mulai sesi rekayasa perangkat lunak interaktif
-hermes setup        # Atur provider LLM, API key, dan integrasi
-hermes model        # Ganti model atau provider kapan saja (tanpa lock-in)
-hermes skills list  # Lihat seluruh skill aktif (termasuk 26 agent-skills)
-hermes hooks list   # Periksa hook yang terdaftar
-hermes gateway      # Jalankan gateway Telegram / Discord / Slack / WhatsApp / Signal
-hermes doctor       # Diagnosa menyeluruh atas instalasi & lingkungan
+good-hermes              # Mulai sesi rekayasa perangkat lunak interaktif
+good-hermes setup        # Atur provider LLM, API key, dan integrasi
+good-hermes model        # Ganti model atau provider kapan saja (tanpa lock-in)
+good-hermes skills list  # Lihat seluruh skill aktif (termasuk 26 agent-skills)
+good-hermes hooks list   # Periksa hook yang terdaftar
+good-hermes gateway run  # Jalankan gateway Telegram / Discord / Slack / WhatsApp / Signal
+good-hermes doctor       # Diagnosa menyeluruh atas instalasi & lingkungan
 ```
 
-### Hook Keamanan Opt-In (`~/.hermes/config.yaml`)
+### Hook Keamanan Opt-In di Profil
 
 Kedua hook natif berstatus **OFF secara default** dan dapat diaktifkan tanpa menulis kode tambahan:
 

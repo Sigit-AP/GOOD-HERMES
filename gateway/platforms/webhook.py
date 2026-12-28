@@ -720,6 +720,14 @@ class WebhookAdapter(BasePlatformAdapter):
         if not self._route_processor.route_filters_match(route_config, payload, event_type, request.headers):
             logger.info("[webhook] filtered event=%s route=%s", event_type, route_name)
             return web.json_response({"status": "ignored", "reason": "filter", "route": route_name})
+        if not route_config.get("cron_job") and not route_config.get("deliver_only"):
+            from approval.profile_permissions import SETUP_REQUIRED, current_mode
+            from gateway.permission_notices import MODE_HEADER
+            routed = self._admission_source(route_name, profile, delivery_id)
+            with self._profile_scope(routed.profile):
+                mode = await asyncio.to_thread(current_mode)
+            if mode is None:
+                return _json_error(SETUP_REQUIRED, 403)
         # Script, prompt render and skill lookup read the profile's home (skills/, config); the runner
         # only enters the routed profile's scope later around handle_message, so enter it here.
         # See #67277.
@@ -758,10 +766,13 @@ class WebhookAdapter(BasePlatformAdapter):
         if isinstance(coalesce, dict) and self._coalescer.enqueue(
                 route_name=route_name, coalesce=coalesce, payload=payload, event_type=event_type, prompt=prompt,
                 delivery_id=delivery_id, now=now, route_config=route_config, profile=profile):
-            return web.json_response({"status": "coalesced", "route": route_name, "event": event_type,
-                                      "delivery_id": delivery_id}, status=202)
-        return await self._dispatch_agent_run(request, route_config, route_name, profile, payload, prompt, event_type,
-                                        delivery_id, now)
+            response = web.json_response({"status": "coalesced", "route": route_name, "event": event_type,
+                                          "delivery_id": delivery_id}, status=202)
+        else:
+            response = await self._dispatch_agent_run(request, route_config, route_name, profile, payload, prompt,
+                                                      event_type, delivery_id, now)
+        response.headers[MODE_HEADER] = mode
+        return response
 
     async def _dispatch_agent_run(self, request, route_config: dict, route_name: str, profile, payload: Any, prompt: str,
                             event_type: str, delivery_id: str, now: float) -> web.Response:

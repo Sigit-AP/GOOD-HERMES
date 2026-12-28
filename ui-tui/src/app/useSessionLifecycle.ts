@@ -65,6 +65,10 @@ const reportNewSessionNotices = (info: null | SessionInfo, msg: string | undefin
     sys(`warning: ${info.config_warning}`)
   }
 
+  if (info?.permission_notice) {
+    sys(info.permission_notice)
+  }
+
   if (msg) {
     sys(msg)
   }
@@ -740,6 +744,7 @@ export function useSessionLifecycle(opts: UseSessionLifecycleOptions) {
               const resumed = [...toTranscriptMessages(r.messages), ...liveSessionInflightMessages(r.inflight)]
 
               setHistoryItems(info ? [introMsg(info), ...resumed] : resumed)
+              reportNewSessionNotices(info, undefined, sys)
               writeActiveSessionFile(storedSid)
 
               if (r.messages?.length || r.message_count) {

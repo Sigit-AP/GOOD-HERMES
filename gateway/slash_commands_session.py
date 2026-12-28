@@ -297,6 +297,12 @@ class GatewaySessionCommandsMixin:
 
     async def _handle_reset_command(self, event: MessageEvent) -> str | EphemeralReply:
         """Handle /new or /reset command."""
+        from approval.profile_permissions import SETUP_REQUIRED, current_mode, notice
+        from gateway.permission_notices import can_notify, send_session_notice
+        async with self._async_profile_scope_for_source(event.source):
+            mode = await asyncio.to_thread(current_mode)
+        if mode is None:
+            return EphemeralReply(SETUP_REQUIRED)
         event.accept_interrupt()  # past admission and slash access: the adapter may cancel the turn
         source = event.source
         session_key = self._session_key_for_source(source)
@@ -364,6 +370,13 @@ class GatewaySessionCommandsMixin:
         except Exception:
             _tip_line = ""
         body = f"{header}\n\n{session_info}" if session_info else header
+        if _new_sid and can_notify(event):
+            async with self._async_profile_scope_for_source(source):
+                receipt = await send_session_notice(self, event, session_key, _new_sid, mode)
+            if receipt:
+                body += f"\n\n{receipt}"
+        elif source.platform == Platform.LOCAL:
+            body += f"\n\n{notice(mode)}"
         if paused_count:
             from gateway.session_authorities import active_authority
             body += t("gateway.reset.paused_left", count=paused_count, discard=discard_command_for(source),

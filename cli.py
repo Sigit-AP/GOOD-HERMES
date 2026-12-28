@@ -1789,6 +1789,8 @@ def main(
         return
 
     if not (list_tools or list_toolsets):
+        from approval.profile_permissions import require_local
+        require_local(interactive=not bool(query or q))
         from hermes_cli.process_identity import register_self
         from hermes_cli.shared_profile_warning import shared_profile_warning
 

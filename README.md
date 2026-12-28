@@ -135,110 +135,49 @@ Every architectural friction point between Hermes and `addyosmani/agent-skills` 
 
 ## Installation (Windows, Linux & VPS)
 
-> **Pre-Release Cross-Platform Audit:** All 6 setup/bootstrap scripts (`setup-hermes.ps1`, `setup-hermes.sh`, `scripts/install.ps1`, `scripts/install.sh`, `activate`, `activate.ps1`) passed syntax validation (`0` errors via `bash -n` and PowerShell AST parser), and `pm/lock.json` ships SHA-256-verified binaries for `win32-x64/arm64`, `linux-x64/arm64`, `linux-x64/arm64-musl`, and `darwin-x64/arm64`. Using the `git clone` paths below (or passing `HERMES_REPO_URL`) ensures you install **GOOD HERMES** rather than upstream defaults. *(Linux/VPS paths were audited statically from scripts, lockfiles, and Dockerfile.)*
+The portable GOOD-HERMES release installs for the current user and includes the
+CLI, TUI, and runtime. You need neither Git nor a separately installed Python,
+Node.js, npm or npx. Choose x64 or ARM64 on Windows and glibc Linux.
 
-### Windows (Native PowerShell — Recommended)
+The commands below become available once a portable release is published.
+Download packages and matching SHA-256 files from [GOOD-HERMES Releases](https://github.com/Sigit-AP/GOOD-HERMES/releases).
 
-**Prerequisites:** [Git for Windows](https://git-scm.com/download/win) and PowerShell 5.1+. Python, `uv`, and dependencies are staged automatically with SHA-256 verification.
-
-```powershell
-# 1. Clone GOOD HERMES
-git clone https://github.com/Sigit-AP/GOOD-HERMES.git
-cd GOOD-HERMES
-
-# 2. Allow local PowerShell scripts (one-time if restricted)
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-
-# 3. Install pinned runtime, tools, and dependencies
-.\setup-hermes.ps1
-
-# 4. Activate the environment in your current shell
-.\activate.ps1
-
-# 5. Configure your LLM provider & launch
-hermes setup
-hermes
-```
-
-*(If Windows Defender flags the bundled unsigned Rust `uv.exe`, whitelist `%LOCALAPPDATA%\hermes\bin`.)*
-
-<details>
-<summary><b>Alternative Windows one-liner bootstrap (scripts/install.ps1)</b></summary>
+### Windows PowerShell
 
 ```powershell
-$env:HERMES_REPO_URL = "https://github.com/Sigit-AP/GOOD-HERMES.git"
-$env:HERMES_INSTALL_CHANNEL = "main"
-irm https://raw.githubusercontent.com/Sigit-AP/GOOD-HERMES/main/scripts/install.ps1 | iex
+$installer = Join-Path $env:TEMP 'good-hermes-install.ps1'
+Invoke-WebRequest -UseBasicParsing 'https://github.com/Sigit-AP/GOOD-HERMES/releases/latest/download/install.ps1' -OutFile $installer
+& ([scriptblock]::Create([IO.File]::ReadAllText($installer)))
+good-hermes setup
+good-hermes
 ```
 
-</details>
+### Linux and Linux VPS over SSH
 
----
-
-### Linux (Ubuntu, Debian, Fedora, Arch, WSL2)
-
-**Prerequisites:** `git`, `curl`, `tar`, `bash`, and `ca-certificates`.
+Run as your regular user. The download needs Bash, curl, tar and standard
+Linux utilities. Reconnect to SSH if your shell adds the user bin directory
+only at login, or run the export below.
 
 ```bash
-# Ubuntu / Debian prerequisites (skip if already installed)
-sudo apt-get update && sudo apt-get install -y git curl tar ca-certificates
-
-# 1. Clone GOOD HERMES
-git clone https://github.com/Sigit-AP/GOOD-HERMES.git
-cd GOOD-HERMES
-
-# 2. Install pinned runtime, tools, launchers (~/.local/bin), and all bundled skills
-bash ./setup-hermes.sh
-
-# 3. Activate the environment (or reload your shell: source ~/.bashrc)
-source ./activate
-
-# 4. Configure your LLM provider & launch
-hermes setup
-hermes
+curl -fsSL https://github.com/Sigit-AP/GOOD-HERMES/releases/latest/download/install.sh | bash
+export PATH="$HOME/.local/bin:$PATH"
+good-hermes setup
+good-hermes
 ```
 
----
+For a configured messaging gateway on a headless VPS, run
+`good-hermes gateway run` under your existing service supervisor or interactively for
+a smoke test. Your supervisor controls the service lifecycle.
 
-### VPS / Headless Linux Server
+### Offline archives and upgrades
 
-#### Option A — Lightweight Headless VPS (Skips Chromium & Desktop Drivers)
-
-```bash
-sudo apt-get update && sudo apt-get install -y git curl tar ca-certificates
-
-HERMES_REPO_URL="https://github.com/Sigit-AP/GOOD-HERMES.git" \
-HERMES_INSTALL_CHANNEL="main" \
-curl -fsSL https://raw.githubusercontent.com/Sigit-AP/GOOD-HERMES/main/scripts/install.sh | \
-  bash -s -- --channel main --non-interactive --skip-browser --skip-computer-use --install-gateway-service
-
-source ~/.bashrc
-hermes setup
-hermes doctor
-```
-
-*Or minimal runtime-only from a manual clone:*
-```bash
-git clone https://github.com/Sigit-AP/GOOD-HERMES.git
-cd GOOD-HERMES
-bash ./setup-hermes.sh --runtime-only
-source ./activate
-hermes setup
-```
-
-#### Option B — Docker Compose on VPS (Isolated + Patched SQLite `3.53.4`)
-
-```bash
-git clone https://github.com/Sigit-AP/GOOD-HERMES.git
-cd GOOD-HERMES
-
-HERMES_UID=$(id -u) HERMES_GID=$(id -g) docker compose up -d --build
-```
-
-> **VPS Security Note:** The dashboard listens only on `127.0.0.1:9119`. Access it safely over an SSH tunnel—never expose it unauthenticated on `0.0.0.0`:
-> ```bash
-> ssh -L 9119:localhost:9119 your-user@your-vps-ip
-> ```
+Keep the installer, platform archive and its matching `.sha256` file together.
+Run `./install.ps1 -Archive ./good-hermes-win32-x64.tar.gz` on Windows or
+`bash install.sh --archive ./good-hermes-linux-x64.tar.gz` on Linux.
+Rerun the installer to upgrade. To install a particular release, use
+`-Version good-hermes-vX.Y.Z` on Windows or `--version good-hermes-vX.Y.Z` on Linux.
+Config, credentials and permission choices stay in the user profile.
+You can still use the source setup scripts for development.
 
 ---
 
@@ -247,16 +186,16 @@ HERMES_UID=$(id -u) HERMES_GID=$(id -g) docker compose up -d --build
 ### Everyday CLI Commands
 
 ```bash
-hermes              # Start an interactive engineering session
-hermes setup        # Configure LLM provider, API keys, and integrations
-hermes model        # Switch model or provider anytime (zero lock-in)
-hermes skills list  # List all loaded skills (including 26 agent-skills)
-hermes hooks list   # Inspect registered hooks
-hermes gateway      # Run Telegram / Discord / Slack / WhatsApp / Signal gateway
-hermes doctor       # Diagnose your installation and environment
+good-hermes              # Start an interactive engineering session
+good-hermes setup        # Configure LLM provider, API keys, and integrations
+good-hermes model        # Switch model or provider anytime (zero lock-in)
+good-hermes skills list  # List all loaded skills (including 26 agent-skills)
+good-hermes hooks list   # Inspect registered hooks
+good-hermes gateway run  # Run Telegram / Discord / Slack / WhatsApp / Signal gateway
+good-hermes doctor       # Diagnose your installation and environment
 ```
 
-### Opt-In Safety Hooks (`~/.hermes/config.yaml`)
+### Opt-In Safety Hooks in the Profile
 
 Both native hooks default to **OFF** and activate cleanly with zero custom code:
 

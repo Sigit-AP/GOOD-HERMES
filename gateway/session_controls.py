@@ -553,7 +553,15 @@ class AuthorityConnection:
         from gateway.session_readiness import readiness
         return await readiness(self.authority, self.actor, params, runtime=True)
 
+    async def _require_profile_permission(self):
+        from approval.profile_permissions import SETUP_REQUIRED, current_mode
+        mode = await asyncio.to_thread(current_mode, self.authority.profile_id)
+        if mode is None:
+            raise AuthorityRefusal('permission_denied', field='permission_mode', detail=SETUP_REQUIRED)
+        return mode
+
     async def create(self, ref, params):
+        await self._require_profile_permission()
         from gateway.session_local_title import validate_title
         title = validate_title(params.pop('title')) if 'title' in params else None
         if title is None:
@@ -723,6 +731,8 @@ class AuthorityConnection:
         return await snapshot_info(self.authority, ref, live_reconnect=live_reconnect)
 
     async def resume(self, ref, params):
+        from approval.profile_permissions import notice
+        mode = await self._require_profile_permission()
         requested = ref.session_id
         replay_from = self.replay_cursors.get(requested)
         reconnect = requested in self.reconnects
@@ -808,6 +818,8 @@ class AuthorityConnection:
             # status-bar inventory (tools, skills, MCP, version, branch) for that policy.
             live = self.authority.sessions[snapshot.handle.ref.session_id]
             info = await self._resume_local_info(snapshot.handle.ref, live, opening, live_reconnect=live_reconnect)
+            if info is not None:
+                info = {**info, 'permission_mode': mode, 'permission_notice': notice(mode)}
         finally:
             if opening is not None:  # not fired (a refusal, a messaging lane, a history mount): nothing waits
                 opening.release()
@@ -903,6 +915,7 @@ class AuthorityConnection:
                           and staged_key not in self._admitted_staged)
         consumed_staged = list(submission.payload.get('attachments') or ()) if records_staged else []
         self.authority.authorize(self.actor, ref, 'session:submit')
+        await self._require_profile_permission()
         from gateway.session_inbox import continue_if_inbox
         await continue_if_inbox(self, ref)  # a finished inbox run becomes this client's chat, once
         # The interactive WS is the one surface a restart's after-turn wait admits (#139041). The

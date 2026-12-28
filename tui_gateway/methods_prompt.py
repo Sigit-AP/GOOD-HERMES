@@ -880,6 +880,10 @@ def _(rid, params: dict) -> dict:
     session, err = _sess_nowait(params, rid)
     if err:
         return err
+    from approval.profile_permissions import SETUP_REQUIRED, current_mode
+    with _session_profile_runtime_scope(session):
+        if current_mode() is None:
+            return _err(rid, -32602, SETUP_REQUIRED)
     from bots.relay import DeliveryAuthor
 
     # Only the relay handler can build a DeliveryAuthor. A dict here is a client claiming a sender.

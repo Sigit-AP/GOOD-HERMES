@@ -563,6 +563,14 @@ class CLISessionMixin:
             CLI_CONFIG, _parse_service_tier_config,
             _sync_process_session_id, datetime)
         from hermes_cli.cli_model_switch_mixin import _resolve_cli_reasoning
+        from approval.profile_permissions import current_mode, notice
+        from cli import _cprint
+
+        mode = current_mode()
+        if mode is None or not silent:
+            _cprint(notice(mode))
+        if mode is None:
+            return
         old_session_id = self.session_id
         _boundary_snapshot = None
         if self.agent:
@@ -928,49 +936,13 @@ class CLISessionMixin:
         return db.get_compression_tip(session_id) or session_id
 
     def _is_session_yolo_active(self) -> bool:
-        """Whether YOLO bypass is on for this session: reads ``approval.gate._session_yolo``
-        (not a stale env var) and honors the frozen process-start ``--yolo`` flag."""
-        try:
-            from approval.gate import _YOLO_MODE_FROZEN, is_session_yolo_enabled
-        except Exception:
-            return False
-        if _YOLO_MODE_FROZEN:
-            return True
-        # getattr: __new__-built test fixtures skip __init__; the status-bar builders
-        # swallow exceptions but would lose every field after the failure.
-        return is_session_yolo_enabled(getattr(self, "session_id", None) or "default")
+        from approval.gate import is_approval_bypass_active_for_session
+        return is_approval_bypass_active_for_session(getattr(self, "session_id", None) or "default")
 
     def _toggle_yolo(self):
-        """Toggle per-session YOLO mode (skip dangerous-command approvals).
-
-        Mirrors the gateway/TUI ``/yolo`` handlers. Deliberately does NOT touch
-        ``HERMES_YOLO_MODE``: that env var is frozen into ``approval.gate._YOLO_MODE_FROZEN``
-        at import (so prompt-injected skills can't flip the bypass), making a later set a
-        silent no-op. ``run_conversation`` binds ``self.session_id`` as the active approval
-        key, so the bypass applies to the very next dangerous command.
-        """
+        from approval.profile_permissions import WIZARD_ONLY
         from cli import _cprint
-        from hermes_cli.colors import Colors as _Colors
-        from approval.gate import _YOLO_MODE_FROZEN
-
-        # A frozen process-level bypass short-circuits the approval gate ahead of the session
-        # check — toggling "OFF" would be a false safety claim. Say so instead.
-        if _YOLO_MODE_FROZEN:
-            state = f"{_Colors.BOLD}{_Colors.RED}{t('cli.session.yolo_state_locked_on')}{_Colors.RESET}"
-            _cprint(f"  {t('cli.session.yolo_locked', state=state)}")
-            return
-
-        from approval.yolo import toggle_session_yolo
-        session_key = self.session_id or "default"
-        db = getattr(self, "_session_db", None)  # getattr: tests call this unbound against a stand-in
-        # The row is created lazily on the first turn; until then with_session_yolo records the toggle.
-        persist = (lambda on: db.set_session_yolo(session_key, on)) if db and session_key != "default" else None
-        if toggle_session_yolo(session_key, persist=persist):
-            state = f"{_Colors.BOLD}{_Colors.GREEN}{t('cli.shared.label_on_upper')}{_Colors.RESET}"
-            _cprint(f"  {t('cli.session.yolo_on', state=state)}")
-        else:
-            state = f"{_Colors.BOLD}{_Colors.RED}{t('cli.shared.label_off_upper')}{_Colors.RESET}"
-            _cprint(f"  {t('cli.session.yolo_off', state=state)}")
+        _cprint(WIZARD_ONLY)
 
     def _manual_compress(self, cmd_original: str = ""):
         """Manually trigger context compression.

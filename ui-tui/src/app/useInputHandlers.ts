@@ -1,6 +1,6 @@
 import { forceRedraw, type Key, useInput } from '@hermes/ink'
 import { sharedControlParams } from '@hermes/shared/gateway-canonical'
-import type { ConfigSetResponse, SharedControlRespondResponse, VoiceRecordResponse } from '@hermes/shared/gateway-types'
+import type { SharedControlRespondResponse, VoiceRecordResponse } from '@hermes/shared/gateway-types'
 import { applyCompletion } from '@hermes/shared/slash-input'
 import { useStore } from '@nanostores/react'
 import { useEffect, useRef } from 'react'
@@ -1006,27 +1006,8 @@ export function useInputHandlers(ctx: InputHandlerContext): InputHandlerResult {
       })
     }
 
-    // shift-tab flips yolo without spending a turn (claude-code parity)
     if (key.shift && key.tab && !cState.completions.length) {
-      if (!live.sid) {
-        return void actions.sys(t('session.input.yoloNeedsSession'))
-      }
-
-      // gateway.rpc swallows errors with its own sys() message and resolves to null,
-      // so we only speak when it came back with a real shape. null = rpc already spoke.
-      return void gateway.rpc<ConfigSetResponse>('config.set', { key: 'yolo', session_id: live.sid }).then(r => {
-        if (r?.value === '1') {
-          return actions.sys(t('session.input.yoloOn'))
-        }
-
-        if (r?.value === '0') {
-          return actions.sys(t('session.input.yoloOff'))
-        }
-
-        if (r) {
-          actions.sys(t('session.input.yoloToggleFailed'))
-        }
-      })
+      return void actions.sys('Change profile permissions with hermes setup permissions.')
     }
 
     if (key.tab && cState.completions.length) {

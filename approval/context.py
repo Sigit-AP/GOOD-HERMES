@@ -389,16 +389,21 @@ def _get_approval_mode() -> str:
     room MEMBER's profile: under the profile route's own mark the stricter of the two modes governs.
     The routed profile's own mode is never loosened by the member's, and a turn another installation
     dispatched never runs at ``off`` (the catalog refuses an ``off`` room policy for that reason)."""
+    from approval.profile_permissions import NATIVE, current_mode, selection_revoked
+
+    selected = NATIVE.get(current_mode())
+    if selected is None and selection_revoked():
+        return "manual"
     mode = None
     try:
         from gateway.hosted_room_execution_policy import current_room_execution_policy, profile_routed
         if (room_policy := current_room_execution_policy()) is not None:
-            if not profile_routed():
+            if selected is None and not profile_routed():
                 return room_policy.approval_mode
             mode = room_policy.approval_mode
     except Exception:
         pass
-    own = _normalize_approval_mode(_get_approval_config().get("mode", "manual"))
+    own = selected or _normalize_approval_mode(_get_approval_config().get("mode", "manual"))
     return own if mode is None else min(mode, own, key=_VALID_MODES.index)
 
 

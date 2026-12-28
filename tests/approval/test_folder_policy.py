@@ -116,3 +116,15 @@ def test_questions_never_fabricate_consent(policy):
     assert len(calls) == 1
     policy.unlink()
     assert "submitted" in clarify_tool(routine, callback=answer)
+
+
+def test_portable_node_lookup_without_system_path(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    import pm
+    from approval import folder_policy
+
+    bundled = tmp_path / "tools" / "node.exe"
+    monkeypatch.setattr(folder_policy.shutil, "which", lambda *args, **kwargs: None)
+    monkeypatch.setattr(pm, "installed_package", lambda name: SimpleNamespace(binary=bundled))
+    assert folder_policy._node_binary("") == str(bundled)

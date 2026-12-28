@@ -227,7 +227,11 @@ def _create_session(rid, params: dict, *, copy_parent_history: bool = False) -> 
     """``session.create``; ``copy_parent_history`` (``session.branch_stored``) reads the parent's
     transcript server-side and omits it from the reply."""
     # ``profile`` (app-global remote mode): stored so the build and every turn re-bind HERMES_HOME.
+    from approval.profile_permissions import SETUP_REQUIRED, current_mode
     profile_home = _profile_home(profile := (params.get("profile") or "").strip() or None)
+    with _profile_build_scope(profile_home):
+        if current_mode() is None:
+            return _err(rid, -32602, SETUP_REQUIRED)
     # Reject an incoherent model×provider pair BEFORE any state exists: minting it only defers the
     # failure to the first turn's provider 404 (#96817). Custom/unknown providers stay permissive.
     from .methods_session_model_guard import model_override_conflict
@@ -626,10 +630,14 @@ def _resume_live_unpersisted(ctx: _Resume, live_sid: str, live: dict) -> dict:
     # The chat's own pick, not the profile default: a warm reattach that reported `_resolve_model()` flipped the
     # Desktop picker on every reload while the session was still live, and back once it had been dropped.
     model, provider = _live_session_identity(live)
+    from approval.profile_permissions import current_mode, notice
+    with _profile_build_scope(ctx.profile_home):
+        mode = current_mode()
     return _ok(ctx.rid, _attach_todo_state({
         "session_id": live_sid, "stored_session_id": str(live.get("session_key") or ""),
         "message_count": len(messages), "messages": messages,
         "info": {"model": model, "provider": provider, "lazy": True,
+                 "permission_mode": mode, "permission_notice": notice(mode),
                  "desktop_contract": DESKTOP_BACKEND_CONTRACT,
                  "profile_name": profile_name_for_home(live.get("profile_home")) or _response_profile_name(ctx.profile)}}, live))
 
@@ -799,6 +807,10 @@ def _resume_response(
         messages = ctx.messages(display)
     if message_count is None:
         message_count = len(count_source) if ctx.omit_messages else len(messages)
+    from approval.profile_permissions import current_mode, notice
+    with _profile_build_scope(ctx.profile_home):
+        mode = current_mode()
+    info = {**info, "permission_mode": mode, "permission_notice": notice(mode)}
     payload = {"session_id": sid, "resumed": ctx.target, "message_count": message_count, "messages": messages,
                **({"messages_omitted": ctx.omit_messages} if hydrating is None else {"hydrating": hydrating}),
                "info": info, "inflight": None, "running": running, "session_key": ctx.target,
@@ -946,7 +958,11 @@ def _resume_eager(ctx: _Resume) -> dict:
 def _(rid, params: dict) -> dict:
     if not (target := params.get("session_id", "")):
         return _err(rid, 4006, "session_id required")
+    from approval.profile_permissions import SETUP_REQUIRED, current_mode
     ctx = _Resume(rid, params, target)
+    with _profile_build_scope(ctx.profile_home):
+        if current_mode() is None:
+            return _err(rid, -32602, SETUP_REQUIRED)
     # Profile scope: a DEDICATED handle we own until the agent takes it; else the shared launch db.
     ctx.db, ctx.owns_db = _profile_session_db(ctx.profile_home)
     ctx.persistence = _persistence_beside(ctx.db)

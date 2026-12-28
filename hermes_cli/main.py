@@ -1472,6 +1472,8 @@ def cmd_chat(args):
     # stream-json and the --safe-mode / --ignore-user-config bypass keep the transport client; the
     # classic CLI (interactive, -q/-Q) is main's HermesCLI with a gateway-backed agent (gateway_agent.py).
     if stream_json_requested(args) or _bypass_chat_launch(args):
+        from approval.profile_permissions import require_local
+        require_local(interactive=not bool(getattr(args, "query", None)))
         from hermes_cli.gateway_chat_startup import launch_gateway_chat
         sys.exit(launch_gateway_chat(args))
     _apply_safe_mode(args)
@@ -1480,6 +1482,8 @@ def cmd_chat(args):
     use_tui = _resolve_use_tui(args)
     if use_tui:
         _refuse_unforwarded_tui_flags(args)
+        from approval.profile_permissions import require_local
+        require_local(announce=False)
 
     _resolve_chat_session_args(args, use_tui)
 

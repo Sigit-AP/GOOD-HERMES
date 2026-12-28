@@ -1,0 +1,122 @@
+name: GOOD-HERMES portable packages
+
+on:
+  push:
+    branches: ['good-hermes/portable-ci-*']
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing tag good-hermes-vX.Y.Z to publish. Leave empty for build artifacts only.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            runner: ubuntu-24.04
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+          - target: win32-x64
+            runner: windows-2025
+          - target: win32-arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    env:
+      TARGET: ${{ matrix.target }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          ref: ${{ inputs.release_tag || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.13'
+      - name: Verify packaging and installer behavior
+        shell: bash
+        run: |
+          python scripts/good-hermes/test_package.py
+          python scripts/good-hermes/test_install.py
+      - name: Build the native CLI and prebuilt TUI
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$RELEASE_TAG" && ! "$RELEASE_TAG" =~ ^good-hermes-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release tag" >&2
+            exit 2
+          fi
+          python -S -B scripts/bundles/native_build.py \
+            --source "$GITHUB_WORKSPACE" --work "$RUNNER_TEMP/good-work" \
+            --cache "$RUNNER_TEMP/good-cache" --out "$RUNNER_TEMP/good-payload" --build-tui
+      - name: Package the native payload
+        shell: bash
+        run: |
+          python scripts/good-hermes/package.py "$RUNNER_TEMP/good-payload" "$TARGET" \
+            "$RUNNER_TEMP/good-release/good-hermes-$TARGET.tar.gz"
+      - name: Install and run on Linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          export HOME="$RUNNER_TEMP/good-smoke-home"
+          export XDG_DATA_HOME="$HOME/data"
+          bash scripts/good-hermes/install.sh --archive "$RUNNER_TEMP/good-release/good-hermes-$TARGET.tar.gz"
+          "$HOME/.local/bin/good-hermes" --version
+          "$HOME/.local/bin/good-hermes" setup --help | grep permissions
+      - name: Install and run on Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'good-smoke-home'
+          & ./scripts/good-hermes/install.ps1 -NoPath -Archive "$env:RUNNER_TEMP/good-release/good-hermes-$env:TARGET.tar.gz"
+          $exe = Join-Path $env:LOCALAPPDATA 'GOOD-HERMES/bin/good-hermes.cmd'
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $helpText = & $exe setup --help
+          if ($LASTEXITCODE -ne 0 -or ($helpText -join ' ') -notmatch 'permissions') { exit 1 }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: good-hermes-${{ matrix.target }}
+          path: ${{ runner.temp }}/good-release/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && github.repository == 'Sigit-AP/GOOD-HERMES'
+    needs: bundle
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          ref: ${{ inputs.release_tag }}
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: good-hermes-*
+          path: release
+          merge-multiple: true
+      - name: Publish packages only after all targets pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          for target in linux-x64 linux-arm64 win32-x64 win32-arm64; do
+            test -s "release/good-hermes-$target.tar.gz"
+            test -s "release/good-hermes-$target.tar.gz.sha256"
+          done
+          cp scripts/good-hermes/install.sh scripts/good-hermes/install.ps1 release/
+          gh release create "$RELEASE_TAG" release/* --verify-tag --draft \
+            --title "GOOD-HERMES $RELEASE_TAG" --notes 'Portable Windows and glibc Linux CLI and TUI packages.'
+          gh release edit "$RELEASE_TAG" --draft=false --latest
