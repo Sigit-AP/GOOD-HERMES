@@ -46,6 +46,11 @@ jobs:
         run: |
           python scripts/good-hermes/test_package.py
           python scripts/good-hermes/test_install.py
+      - name: Check bootstrap with the pinned Linux Python
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python scripts/good-hermes/test_linux_runtime.py "$TARGET" "$RUNNER_TEMP/good-bootstrap-probe"
       - name: Build the native CLI and prebuilt TUI
         shell: bash
         run: |
@@ -66,6 +71,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
+          unset LD_LIBRARY_PATH PYTHONPATH PYTHONHOME
           export HOME="$RUNNER_TEMP/good-smoke-home"
           export XDG_DATA_HOME="$HOME/data"
           bash scripts/good-hermes/install.sh --archive "$RUNNER_TEMP/good-release/good-hermes-$TARGET.tar.gz"
