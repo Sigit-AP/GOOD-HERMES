@@ -25,53 +25,15 @@ try {
     $name = "good-hermes-win32-$architecture.tar.gz"
     $download = Join-Path $stage $name
     if (!$Archive) {
-        $releaseApi = 'https://api.github.com/repos/Sigit-AP/GOOD-HERMES/releases'
-        $endpoint = if ($Version -eq 'latest') { "$releaseApi/latest" } else { "$releaseApi/tags/$Version" }
-        $published = Invoke-RestMethod -UseBasicParsing -Uri $endpoint -TimeoutSec 30
-        if ($published.tag_name -cnotmatch '\Agood-hermes-v[0-9]+\.[0-9]+\.[0-9]+\z') {
-            throw 'Could not resolve a portable GOOD-HERMES release'
-        }
-        $base = "https://github.com/Sigit-AP/GOOD-HERMES/releases/download/$($published.tag_name)"
-        $curl = (Get-Command curl.exe -CommandType Application -ErrorAction Stop).Source
+        $releasesUrl = 'https://github.com/Sigit-AP/GOOD-HERMES/releases'
+        $base = if ($Version -eq 'latest') { "$releasesUrl/latest/download" } else { "$releasesUrl/download/$Version" }
     }
     function Copy-ReleaseAsset([string]$Suffix, [string]$Destination) {
         if ($Archive) {
             Copy-Item -LiteralPath ($Archive + $Suffix) -Destination $Destination
-            return
+        } else {
+            Invoke-WebRequest -UseBasicParsing -Uri "$base/$name$Suffix" -OutFile $Destination
         }
-        $assetName = "$name$Suffix"
-        $matchesAsset = @($published.assets | Where-Object { $_.name -ceq $assetName -and $_.state -eq 'uploaded' })
-        if ($matchesAsset.Count -ne 1 -or [long]$matchesAsset[0].size -le 0) {
-            throw "Missing release asset $assetName"
-        }
-        $expectedSize = [long]$matchesAsset[0].size
-        $expectedDigest = [string]$matchesAsset[0].digest
-        $partial = "$Destination.download"
-        for ($attempt = 1; $attempt -le 3; $attempt++) {
-            $options = @('--fail', '--location', '--silent', '--show-error', '--connect-timeout', '25',
-                         '--speed-limit', '1024', '--speed-time', '45', '--output', $partial)
-            if ((Test-Path -LiteralPath $partial -PathType Leaf) -and
-                (Get-Item -LiteralPath $partial).Length -lt $expectedSize) {
-                $options += @('--continue-at', '-')
-            }
-            & $curl @options "$base/$assetName"
-            $status = $LASTEXITCODE
-            if (Test-Path -LiteralPath $partial -PathType Leaf) {
-                $size = (Get-Item -LiteralPath $partial).Length
-                if ($status -eq 0 -and $size -eq $expectedSize) {
-                    $hash = (Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash
-                    if (!$expectedDigest -or "sha256:$hash" -eq $expectedDigest) {
-                        Move-Item -LiteralPath $partial -Destination $Destination
-                        return
-                    }
-                }
-                if ($size -ge $expectedSize -or $status -in @(22, 33, 36)) {
-                    Remove-Item -LiteralPath $partial -Force
-                }
-            }
-            Write-Warning "Download verification failed for $assetName (attempt $attempt/3, curl exit $status)."
-        }
-        throw "Could not download a verified copy of $assetName ($expectedSize bytes)."
     }
     Copy-ReleaseAsset '.sha256' ($download + '.sha256')
     $parts = '0'
@@ -86,24 +48,22 @@ try {
     } else {
         $destination = [IO.File]::Create($download)
         try {
+            $partFile = Join-Path $stage 'part'
             for ($part = 1; $part -le [int]$parts; $part++) {
                 $suffix = '.part{0:000}' -f $part
-                $partFile = "$download$suffix"
                 Copy-ReleaseAsset $suffix $partFile
                 $source = [IO.File]::OpenRead($partFile)
                 try { $source.CopyTo($destination) } finally { $source.Dispose() }
-                Remove-Item -LiteralPath $partFile
             }
+            Remove-Item -LiteralPath $partFile
         } finally {
             $destination.Dispose()
         }
     }
     $digest = (Get-Content -LiteralPath ($download + '.sha256') -Raw).Trim().ToLowerInvariant()
     if ($digest -cnotmatch '\A[0-9a-f]{64}\z') { throw 'Invalid SHA-256 sidecar' }
-    $actualDigest = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actualDigest -cne $digest) {
-        $receivedBytes = (Get-Item -LiteralPath $download).Length
-        throw "Archive SHA-256 mismatch. Received $receivedBytes bytes. Expected $digest, got $actualDigest."
+    if ((Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToLowerInvariant() -cne $digest) {
+        throw 'Archive SHA-256 mismatch'
     }
 
     $payload = Join-Path $stage 'payload'
@@ -118,8 +78,8 @@ try {
     foreach ($relativePath in @('bin\hermes.exe', 'hermes-agent\hermes_cli\tui_dist\entry.js')) {
         if (!(Test-Path -LiteralPath (Join-Path $release $relativePath) -PathType Leaf)) { throw "Existing release is incomplete. Missing $relativePath" }
     }
-    $launcher = Join-Path $bin 'hermes.cmd'
-    $newLauncher = Join-Path $stage 'hermes.cmd'
+    $launcher = Join-Path $bin 'good-hermes.cmd'
+    $newLauncher = Join-Path $stage 'good-hermes.cmd'
     @(
         '@echo off'
         'setlocal'
@@ -134,10 +94,6 @@ try {
     } else {
         [IO.File]::Move($newLauncher, $launcher)
     }
-    $legacyLauncher = Join-Path $bin 'good-hermes.cmd'
-    if (Test-Path -LiteralPath $legacyLauncher -PathType Leaf) {
-        Remove-Item -LiteralPath $legacyLauncher -Force
-    }
     if (!$NoPath) {
         $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
         if (($userPath -split ';') -notcontains $bin) {
@@ -146,7 +102,7 @@ try {
         if (($env:Path -split ';') -notcontains $bin) { $env:Path = "$bin;$env:Path" }
     }
     Write-Output "Installed $launcher"
-    Write-Output 'First run: hermes setup'
+    Write-Output 'First run: good-hermes setup'
 } finally {
     if (Test-Path -LiteralPath $stage -PathType Container) { Remove-Item -LiteralPath $stage -Recurse -Force }
 }

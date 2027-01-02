@@ -145,11 +145,11 @@ checksum dapat diunduh dari [Rilis GOOD-HERMES](https://github.com/Sigit-AP/GOOD
 ### Windows PowerShell
 
 ```powershell
-$installer = Join-Path $env:TEMP 'hermes-install.ps1'
+$installer = Join-Path $env:TEMP 'good-hermes-install.ps1'
 Invoke-WebRequest -UseBasicParsing 'https://github.com/Sigit-AP/GOOD-HERMES/releases/latest/download/install.ps1' -OutFile $installer
 & ([scriptblock]::Create([IO.File]::ReadAllText($installer)))
-hermes setup
-hermes
+good-hermes setup
+good-hermes
 ```
 
 ### Linux dan VPS Linux melalui SSH
@@ -160,11 +160,11 @@ standar Linux.
 ```bash
 curl -fsSL https://github.com/Sigit-AP/GOOD-HERMES/releases/latest/download/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
-hermes setup
-hermes
+good-hermes setup
+good-hermes
 ```
 
-Setelah konfigurasi gateway selesai, gunakan `hermes gateway run`
+Setelah konfigurasi gateway selesai, gunakan `good-hermes gateway run`
 untuk menjalankannya secara langsung atau lewat supervisor yang sudah Anda pakai.
 Supervisor yang Anda pilih mengatur kapan layanan dimulai.
 
@@ -187,13 +187,13 @@ Skrip setup kode sumber tetap tersedia untuk pengembangan.
 ### Perintah CLI Harian
 
 ```bash
-hermes              # Mulai sesi rekayasa perangkat lunak interaktif
-hermes setup        # Atur provider LLM, API key, dan integrasi
-hermes model        # Ganti model atau provider kapan saja (tanpa lock-in)
-hermes skills list  # Lihat seluruh skill aktif (termasuk 26 agent-skills)
-hermes hooks list   # Periksa hook yang terdaftar
-hermes gateway run  # Jalankan gateway Telegram / Discord / Slack / WhatsApp / Signal
-hermes doctor       # Diagnosa menyeluruh atas instalasi & lingkungan
+good-hermes              # Mulai sesi rekayasa perangkat lunak interaktif
+good-hermes setup        # Atur provider LLM, API key, dan integrasi
+good-hermes model        # Ganti model atau provider kapan saja (tanpa lock-in)
+good-hermes skills list  # Lihat seluruh skill aktif (termasuk 26 agent-skills)
+good-hermes hooks list   # Periksa hook yang terdaftar
+good-hermes gateway run  # Jalankan gateway Telegram / Discord / Slack / WhatsApp / Signal
+good-hermes doctor       # Diagnosa menyeluruh atas instalasi & lingkungan
 ```
 
 ### Hook Keamanan Opt-In di Profil

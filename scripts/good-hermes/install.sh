@@ -72,15 +72,11 @@ tar -xzf "$stage/$name" --no-same-owner -C "$stage/payload"
 release="$root/releases/$digest"
 if [[ ! -d "$release" ]]; then mv -T -- "$stage/payload" "$release"; fi
 [[ -x "$release/bin/hermes" && -f "$release/hermes-agent/hermes_cli/tui_dist/entry.js" ]] || fail 'Existing release is incomplete'
-tmp_launcher="$(mktemp "$bin/.hermes.XXXXXXXX")"
+tmp_launcher="$(mktemp "$bin/.good-hermes.XXXXXXXX")"
 printf '#!/usr/bin/env bash\nexport HERMES_HOME=%q\nunset HERMES_TUI_DIR\nexec %q "$@"\n' \
     "$root/profiles/default" "$release/bin/hermes" > "$tmp_launcher"
 chmod 755 "$tmp_launcher"
-mv -fT -- "$tmp_launcher" "$bin/hermes"
-if [[ -f "$bin/good-hermes" ]] && grep -qF 'unset HERMES_TUI_DIR' "$bin/good-hermes" 2>/dev/null \
-    && grep -qE '/releases/[0-9a-f]{64}/bin/hermes' "$bin/good-hermes" 2>/dev/null; then
-    rm -f -- "$bin/good-hermes"
-fi
-printf 'Installed %s\n' "$bin/hermes"
+mv -fT -- "$tmp_launcher" "$bin/good-hermes"
+printf 'Installed %s\n' "$bin/good-hermes"
 if [[ ":$PATH:" != *":$bin:"* ]]; then printf 'For this shell: export PATH="$HOME/.local/bin:$PATH"\n'; fi
-printf '%s\n' 'First run: hermes setup'
+printf '%s\n' 'First run: good-hermes setup'

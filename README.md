@@ -145,11 +145,11 @@ Download packages and matching SHA-256 files from [GOOD-HERMES Releases](https:/
 ### Windows PowerShell
 
 ```powershell
-$installer = Join-Path $env:TEMP 'hermes-install.ps1'
+$installer = Join-Path $env:TEMP 'good-hermes-install.ps1'
 Invoke-WebRequest -UseBasicParsing 'https://github.com/Sigit-AP/GOOD-HERMES/releases/latest/download/install.ps1' -OutFile $installer
 & ([scriptblock]::Create([IO.File]::ReadAllText($installer)))
-hermes setup
-hermes
+good-hermes setup
+good-hermes
 ```
 
 ### Linux and Linux VPS over SSH
@@ -161,12 +161,12 @@ only at login, or run the export below.
 ```bash
 curl -fsSL https://github.com/Sigit-AP/GOOD-HERMES/releases/latest/download/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
-hermes setup
-hermes
+good-hermes setup
+good-hermes
 ```
 
 For a configured messaging gateway on a headless VPS, run
-`hermes gateway run` under your existing service supervisor or interactively for
+`good-hermes gateway run` under your existing service supervisor or interactively for
 a smoke test. Your supervisor controls the service lifecycle.
 
 ### Offline archives and upgrades
@@ -188,13 +188,13 @@ You can still use the source setup scripts for development.
 ### Everyday CLI Commands
 
 ```bash
-hermes              # Start an interactive engineering session
-hermes setup        # Configure LLM provider, API keys, and integrations
-hermes model        # Switch model or provider anytime (zero lock-in)
-hermes skills list  # List all loaded skills (including 26 agent-skills)
-hermes hooks list   # Inspect registered hooks
-hermes gateway run  # Run Telegram / Discord / Slack / WhatsApp / Signal gateway
-hermes doctor       # Diagnose your installation and environment
+good-hermes              # Start an interactive engineering session
+good-hermes setup        # Configure LLM provider, API keys, and integrations
+good-hermes model        # Switch model or provider anytime (zero lock-in)
+good-hermes skills list  # List all loaded skills (including 26 agent-skills)
+good-hermes hooks list   # Inspect registered hooks
+good-hermes gateway run  # Run Telegram / Discord / Slack / WhatsApp / Signal gateway
+good-hermes doctor       # Diagnose your installation and environment
 ```
 
 ### Opt-In Safety Hooks in the Profile

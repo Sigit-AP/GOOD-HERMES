@@ -80,15 +80,15 @@ jobs:
           export HOME="$RUNNER_TEMP/good-smoke-home"
           export XDG_DATA_HOME="$HOME/data"
           bash scripts/good-hermes/install.sh --archive "$RUNNER_TEMP/good-release/good-hermes-$TARGET.tar.gz"
-          "$HOME/.local/bin/hermes" --version
-          "$HOME/.local/bin/hermes" setup --help | grep permissions
+          "$HOME/.local/bin/good-hermes" --version
+          "$HOME/.local/bin/good-hermes" setup --help | grep permissions
       - name: Install and run on Windows
         if: runner.os == 'Windows'
         shell: powershell
         run: |
           $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'good-smoke-home'
           & ./scripts/good-hermes/install.ps1 -NoPath -Archive "$env:RUNNER_TEMP/good-release/good-hermes-$env:TARGET.tar.gz"
-          $exe = Join-Path $env:LOCALAPPDATA 'GOOD-HERMES/bin/hermes.cmd'
+          $exe = Join-Path $env:LOCALAPPDATA 'GOOD-HERMES/bin/good-hermes.cmd'
           & $exe --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $helpText = & $exe setup --help
