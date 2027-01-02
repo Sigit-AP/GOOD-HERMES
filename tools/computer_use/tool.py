@@ -286,9 +286,12 @@ def _shutdown_backend_atexit() -> None:
 
 # ── Dispatch ────────────────────────────────────────────────────────────────
 def handle_computer_use(args: dict[str, Any], **kwargs) -> Any:
-    """Main entry point (tools.registry): a JSON string (text-only) or a dict marked `_multimodal`. Order: hard
-    blocks (_reject_unsafe) -> approval scopes (destructive action, then 'bring_to_front' — persistent focus is a
-    separate visible side effect with its own scope) -> backend -> dispatch under the session call lock."""
+    """Main entry point (tools.registry): a JSON string (text-only) or a dict marked `_multimodal`. Order:
+    owner wizard gate -> hard blocks (_reject_unsafe) -> approval scopes -> backend -> dispatch."""
+    from approval.device_control import tool_refusal as _device_tool_refusal
+
+    if refusal := _device_tool_refusal("computer_use"):
+        return json.dumps({"ok": False, "code": "device_control_disabled", "error": refusal})
     action = (args.get("action") or "").strip().lower()
     if not action:
         return json.dumps({"error": "missing `action`"})
@@ -945,8 +948,12 @@ def _route_capture_through_aux_vision(cap: CaptureResult, summary: str, *, visib
 
 # ── Availability check (used by the tool registry check_fn) ─────────────────
 def check_computer_use_requirements() -> bool:
-    """The selected ``computer_use.backend``'s ``is_available()``. An unregistered name stays True so the call
-    surfaces the "not registered (available: ...)" error instead of the tool silently vanishing."""
+    """True only when the local owner enabled device control via `hermes setup device` AND the
+    selected ``computer_use.backend`` is available."""
+    from approval.device_control import is_enabled as _device_control_enabled
+
+    if not _device_control_enabled():
+        return False
     from plugins.computer_use import get_active_provider
     try:
         return get_active_provider().is_available()

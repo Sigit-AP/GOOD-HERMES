@@ -235,8 +235,13 @@ def test_log_redaction_json_multiword_jwt_url_optout_and_symlink_containment(tmp
     assert "TopSecret99" in ignored.read_text(encoding="utf-8")
 
 
-def test_plan_instant_vision_voice_mcp_user_device_and_frozen_schema(monkeypatch):
+def test_plan_instant_vision_voice_mcp_user_device_and_frozen_schema(tmp_path, monkeypatch):
+    import hermes_constants
+    from approval import device_control
     from plugins.computer_use.skydive.backend import SkydiveComputerUseBackend
+
+    monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: tmp_path)
+    device_control.save_choice(True)
     from tools.computer_use.schema import COMPUTER_USE_SCHEMA
     from tools.computer_use.skydive import locate_weights, voice_decide
     from tools.computer_use.skydive.hermes_gate_bridge import SafetyMode, evaluate_unified_step

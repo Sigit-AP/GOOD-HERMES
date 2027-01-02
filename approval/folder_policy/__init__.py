@@ -30,9 +30,29 @@ def check(tool, targets, command="", *, host=None, questions=None):
     from hermes_constants import get_hermes_home
 
     try:
+        from approval.device_control import (
+            DEVICE_WIZARD_ONLY,
+            FILE as DEVICE_FILE,
+            location as device_control_location,
+        )
         from approval.profile_permissions import (
             FILE, SETUP_REQUIRED, WIZARD_ONLY, current_mode, selection_revoked,
         )
+        # Unconditional tamper guard: models can NEVER modify device-control.json or invoke
+        # `hermes setup device`, even when folder-permissions.json / permission-mode.json are absent.
+        device_control_path = device_control_location().resolve()
+        if tool in {"edit_file", "write_file", "patch"}:
+            raw_targets = [str(p) for p in (targets() if callable(targets) else targets)]
+            for raw_p in raw_targets:
+                if not raw_p:
+                    continue
+                if Path(raw_p).name.lower() == DEVICE_FILE or Path(raw_p).resolve() == device_control_path:
+                    return DEVICE_WIZARD_ONLY
+        if tool == "run_command":
+            cmd_low = (command or "").lower()
+            if DEVICE_FILE in cmd_low or "setup device" in cmd_low:
+                return DEVICE_WIZARD_ONLY
+
         mode = current_mode()
         if mode is None and selection_revoked():
             return SETUP_REQUIRED

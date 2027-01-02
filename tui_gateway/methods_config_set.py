@@ -340,6 +340,11 @@ def _wizard_only(rid, params, key, value, session):
     return _err(rid, -32602, WIZARD_ONLY)
 
 
+def _device_wizard_only(rid, params, key, value, session):
+    from approval.device_control import DEVICE_WIZARD_ONLY
+    return _err(rid, -32602, DEVICE_WIZARD_ONLY)
+
+
 # /reasoning display words: (accepted inputs, reported value, display field, sections.thinking,
 # session show_reasoning or None). full/clamp mirror the CLI's reasoning_full toggle.
 _REASONING_DISPLAY_WORDS = (
@@ -535,6 +540,8 @@ def _set_daybreak(rid, params, key, value, session):
 _CONFIG_SETTERS = {
     "model": _set_model, "fast": _set_fast, "busy": _set_busy, "verbose": _set_verbose, "focus": _set_focus,
     "approval_mode": _wizard_only, "approvals.mode": _wizard_only, "yolo": _wizard_only,
+    "device_control": _device_wizard_only, "device_control.enabled": _device_wizard_only,
+    "computer_use.enabled": _device_wizard_only, "computer_use.wizard_enabled": _device_wizard_only,
     "reasoning": _set_reasoning, "details_mode": _set_word, "thinking_mode": _set_word,
     "density": _set_toggle, "battery": _set_toggle, "timestamps": _set_toggle, "theme": _set_word,
     "statusbar": _set_toggle, "mouse": _set_toggle, "indicator": _set_word, "voice.voice_chat_mode": _set_word,

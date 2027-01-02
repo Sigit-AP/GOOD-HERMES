@@ -165,6 +165,11 @@ def _cu_mcp(args) -> int:
     if bool(getattr(args, "print_config", False)):
         print(_json.dumps(print_mcp_client_config(), indent=2))
         return 0
+    from approval.device_control import DEVICE_SETUP_REQUIRED, is_enabled as _device_control_enabled
+
+    if not _device_control_enabled():
+        print(DEVICE_SETUP_REQUIRED, file=sys.stderr)
+        return 2
     from tools.computer_use.skydive import mcp_server
 
     argv: list[str] = []

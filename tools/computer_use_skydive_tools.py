@@ -42,12 +42,24 @@ _MIN_REGION_PX = 112.0
 
 
 def _skydive_tools_available() -> bool:
-    """Real availability check: supported desktop OS, driver present, and not explicitly disabled."""
+    """Real availability check: wizard-enabled by owner, supported desktop OS, driver present, not disabled."""
+    from approval.device_control import is_enabled as _device_control_enabled
+
+    if not _device_control_enabled():
+        return False
     if os.environ.get("HERMES_SKYDIVE_DISABLE", "").strip().lower() in ("1", "true", "yes"):
         return False
     if sys.platform not in ("darwin", "win32", "linux"):
         return False
     return (Path(__file__).resolve().parent / "computer_use" / "skydive" / "driver.py").is_file()
+
+
+def _wizard_gate_error(tool_name: str) -> Optional[str]:
+    from approval.device_control import tool_refusal as _device_tool_refusal
+
+    if refusal := _device_tool_refusal(tool_name):
+        return json.dumps({"ok": False, "code": "device_control_disabled", "error": refusal})
+    return None
 
 
 def _resolve_authoritative_safety_mode(args: dict[str, Any]) -> SafetyMode:
@@ -77,6 +89,8 @@ def _validate_region(region: Any) -> Optional[str]:
 
 
 def handle_computer_use_plan(args: dict[str, Any], *, backend: Any = None, **_kw: Any) -> str:
+    if err := _wizard_gate_error("computer_use_plan"):
+        return err
     validated = parse_and_validate_plan_payload(args)
     if not validated.get("ok"):
         return json.dumps(validated)
@@ -164,12 +178,16 @@ def handle_computer_use_plan(args: dict[str, Any], *, backend: Any = None, **_kw
 
 
 def handle_computer_use_instant(args: dict[str, Any], **_kw: Any) -> str:
+    if err := _wizard_gate_error("computer_use_instant"):
+        return err
     utterance = str(args.get("utterance", ""))
     dry_run = bool(args.get("dry_run", False))
     return json.dumps(resolve_instant_command(utterance, dry_run=dry_run))
 
 
 def handle_computer_use_locate(args: dict[str, Any], **_kw: Any) -> str:
+    if err := _wizard_gate_error("computer_use_locate"):
+        return err
     app = str(args.get("app", "")).strip()
     target = str(args.get("target", "")).strip()
     if not app or not target:
@@ -198,6 +216,8 @@ def handle_computer_use_locate(args: dict[str, Any], **_kw: Any) -> str:
 
 
 def handle_computer_use_watch_click(args: dict[str, Any], **_kw: Any) -> str:
+    if err := _wizard_gate_error("computer_use_watch_click"):
+        return err
     app = str(args.get("app", "")).strip()
     target = str(args.get("target", "")).strip()
     if not app or not target:

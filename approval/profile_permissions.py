@@ -75,6 +75,9 @@ def tool_refusal(name):
         return SETUP_REQUIRED
     if mode == "read" and name not in READ_TOOLS:
         return "Read mode only permits file inspection and clarification."
+    from approval.device_control import tool_refusal as device_tool_refusal
+    if refusal := device_tool_refusal(name):
+        return refusal
     return None
 
 

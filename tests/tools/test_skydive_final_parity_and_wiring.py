@@ -36,11 +36,24 @@ def test_100_percent_parity_ledger_every_port_exists_on_disk():
         assert doc_path.is_file() and doc_path.stat().st_size > 200, f"Missing/thin PM Shipping Artifact: {doc_name}"
 
 
-def test_live_hermes_registry_executes_all_skydive_tools():
+def test_live_hermes_registry_executes_all_skydive_tools(tmp_path, monkeypatch):
+    import hermes_constants
+    from approval import device_control
     from tools.registry import discover_builtin_tools, registry
 
+    monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: tmp_path)
     imported = discover_builtin_tools()
     assert "tools.computer_use_skydive_tools" in imported
+    # Default OFF before wizard opt-in (enforced at both registry.dispatch and handler layer)
+    assert device_control.is_enabled() is False
+    blocked = json.loads(registry.dispatch("computer_use_instant", {"utterance": "what is 12 times 7?"}))
+    assert blocked.get("error") == device_control.DEVICE_SETUP_REQUIRED
+    from tools.computer_use_skydive_tools import handle_computer_use_instant
+    direct_blocked = json.loads(handle_computer_use_instant({"utterance": "what is 12 times 7?"}))
+    assert direct_blocked.get("ok") is False and direct_blocked.get("code") == "device_control_disabled"
+    # Enable via owner wizard persistence on isolated tmp profile
+    device_control.save_choice(True)
+    assert device_control.is_enabled() is True
     for tool_name in ("computer_use_plan", "computer_use_instant", "computer_use_locate", "computer_use_watch_click"):
         assert tool_name in registry._tools, f"{tool_name} not registered by discover_builtin_tools()"
 
@@ -72,9 +85,14 @@ def test_live_hermes_registry_executes_all_skydive_tools():
     assert all(r["gate"] == "allow" for r in plan_out["results"])
 
 
-def test_unified_gate_enforces_chords_password_and_real_skydive_backend():
+def test_unified_gate_enforces_chords_password_and_real_skydive_backend(tmp_path, monkeypatch):
+    import hermes_constants
+    from approval import device_control
     from plugins.computer_use.skydive.backend import SkydiveComputerUseBackend
     from tools.computer_use.skydive.hermes_gate_bridge import SafetyMode, evaluate_unified_step
+
+    monkeypatch.setattr(hermes_constants, "get_hermes_home", lambda: tmp_path)
+    device_control.save_choice(True)
 
     # Risky chord flagged in safe mode
     res_chord = evaluate_unified_step(

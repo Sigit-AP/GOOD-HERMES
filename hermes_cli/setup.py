@@ -617,8 +617,55 @@ def setup_permissions(config: dict):
     return mode
 
 
+def setup_device_control(config: dict):
+    """Owner-only wizard toggle to enable or disable GOOD-HERMES device control.
+
+    Device control (`computer_use`, `computer_use_plan`, `computer_use_instant`,
+    `computer_use_locate`, `computer_use_watch_click`, and `hermes computer-use mcp`)
+    is DISABLED by default and can ONLY be enabled or disabled by the local owner
+    through this interactive wizard — NEVER by an AI model.
+    """
+    from approval.device_control import current_state, is_enabled, notice, save_choice
+    from hermes_cli.config import is_managed
+
+    if is_managed() or is_noninteractive():
+        print_error("Device control changes require an interactive, owner-managed profile.")
+        return None
+    previous = current_state()
+    currently_on = is_enabled()
+    print_header("Device Control (Computer Use & openSkydive Polyglot)")
+    print_info("Controls desktop automation tools: computer_use, computer_use_plan,")
+    print_info("computer_use_instant, computer_use_locate, computer_use_watch_click, and MCP.")
+    print_info("Security policy: ONLY you can enable or disable this via this wizard;")
+    print_info("AI models can NEVER enable, disable, or self-authorize device control.")
+    print_info(notice(currently_on))
+    options = [
+        "Disable (Default) - Block all desktop/device control tools for this profile",
+        "Enable - Allow desktop/device control tools under GOOD-HERMES safety gates",
+    ]
+    index = prompt_choice(
+        "Choose device control access for this profile",
+        options,
+        1 if currently_on else 0,
+    )
+    if index not in (0, 1):
+        return previous
+    want_enabled = index == 1
+    confirm_prompt = (
+        "Confirm: ENABLE desktop/device control for this profile?"
+        if want_enabled
+        else "Confirm: DISABLE desktop/device control for this profile?"
+    )
+    if not prompt_yes_no(confirm_prompt, default=not want_enabled):
+        return previous
+    save_choice(want_enabled)
+    print_success(notice(want_enabled))
+    return want_enabled
+
+
 SETUP_SECTIONS = [
     ("permissions", "Permissions", setup_permissions),
+    ("device", "Device Control", setup_device_control),
     ("model", "Model & Provider", setup_model_provider),
     ("tts", "Text-to-Speech", setup_tts),
     ("terminal", "Terminal Backend", setup_terminal_backend),
@@ -648,7 +695,7 @@ def _run_setup_section(config: dict, section: str) -> None:
         return
     label, func = entry
     _print_banner(f"│     ☤ Hermes Setup — {label:<34s} │")
-    if section == "permissions":
+    if section in ("permissions", "device"):
         _run_setup_steps([(label, lambda: func(config))])
         return
     _run_setup_steps([(label, lambda: func(config))])
@@ -688,6 +735,7 @@ def _run_full_setup(config: dict, hermes_home, *, is_existing: bool, imported_fr
         return label, lambda: None if _skip(key, label) else run()
 
     _run_setup_steps([
+        ("Device Control", lambda: setup_device_control(config)),
         _step("model", "Model & Provider", lambda: setup_model_provider(config)),
         _step("terminal", "Terminal Backend", lambda: setup_terminal_backend(config)),
         ("Messaging Platforms", _gateway_step),
@@ -742,6 +790,9 @@ def _run_setup_wizard_impl(args):
     if not current_mode():
         print_error(SETUP_REQUIRED)
         return
+    from approval.device_control import current_state as current_device_control_state
+    if current_device_control_state() is None:
+        _run_setup_steps([("Device Control", lambda: setup_device_control(config))])
 
     # Existing installation == a provider is configured (a claimed welcome trial counts)
     from hermes_cli import anon_auth

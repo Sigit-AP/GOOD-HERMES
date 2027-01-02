@@ -20,6 +20,7 @@
 | Remote `device="user"` Tool Call | Requires Desktop connected + `device.authorize` grant | Same | Same | Same (Desktop owns consent) | Same | `tools/user_device/{descriptor,schema,dispatch}.py` |
 
 ## Non-Bypassable Hard Invariants (Never Overridden by YOLO / `unrestricted` / Model Args)
+0. **Owner-Only Setup Wizard Gate (`approval/device_control.py`):** Device control (`computer_use`, `computer_use_plan`, `computer_use_instant`, `computer_use_locate`, `computer_use_watch_click`, and live `hermes computer-use mcp`) is **DISABLED by default (fail-closed)**. ONLY the local owner running the interactive Setup Wizard (`hermes setup device` or `hermes setup`) can enable or disable `device-control.json`. AI models, `config.set` RPCs, file/patch/terminal tools, and env vars are strictly blocked from enabling, disabling, or tampering with `device-control.json` (`DEVICE_WIZARD_ONLY`).
 1. **Private Mode (`OneApp`)**: AST-verified single-app isolation (`scope.py`) cannot be bypassed by YOLO, `unrestricted`, or `focus_app(other)`.
 2. **Code Safety (`code_check.check`)**: Arbitrary Python imports, builtins (`eval`/`exec`/`getattr`), file I/O, syntax errors, and NUL bytes are always refused.
 3. **Password & Secret Field Guard**: Multilingual password inputs and `sensitive=True` calls always require confirmation — never downgraded by YOLO or `permission_mode="unrestricted"`.
