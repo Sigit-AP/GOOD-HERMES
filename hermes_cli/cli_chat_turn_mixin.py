@@ -219,7 +219,12 @@ class CLIChatTurnMixin:
         objects for attached images voice_input: True when the message came from voice transcription (gates
         the concise voice-response prefix, #65827)
         """
-        from cli import ChatConsole, _ChatTurn, _DIM, _RST, _accent_hex, _cprint, set_secret_capture_callback
+        from approval.profile_permissions import SETUP_REQUIRED, current_mode
+        from cli import _cprint
+        if current_mode() is None:
+            _cprint(SETUP_REQUIRED)
+            return None
+        from cli import ChatConsole, _ChatTurn, _DIM, _RST, _accent_hex, set_secret_capture_callback
         from agent.completion_notices.rendering import TimelineNotification
         # Single-query and direct chat callers do not go through run().
         set_secret_capture_callback(self._secret_capture_callback)

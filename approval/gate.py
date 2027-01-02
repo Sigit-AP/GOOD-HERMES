@@ -400,6 +400,9 @@ def is_current_session_yolo_enabled() -> bool:
 def _yolo_active() -> bool:
     """CLI ``--yolo`` (process-scoped, frozen at import) or gateway ``/yolo``
     (session-scoped). Hardline / deny-rule floors run BEFORE this everywhere."""
+    from approval.profile_permissions import current_mode, selection_revoked
+    if current_mode() or selection_revoked():
+        return approval_context._get_approval_mode() == "off"
     if _YOLO_MODE_FROZEN or is_current_session_yolo_enabled():
         return True
     from gateway.session_finite import unattended_turn
@@ -612,6 +615,9 @@ def is_approval_bypass_active_for_session(session_key: str) -> bool:
     """Canonical three-source bypass check: process ``--yolo`` (frozen at import), the
     session-scoped gateway ``/yolo`` toggle, ``approvals.mode: off``. Pure bypass
     sub-expression only — hardline blocklist / permanent allowlist are the caller's job."""
+    from approval.profile_permissions import current_mode, selection_revoked
+    if current_mode() or selection_revoked():
+        return approval_context._get_approval_mode() == "off"
     return (_YOLO_MODE_FROZEN or is_session_yolo_enabled(session_key) or approval_context._get_approval_mode() == "off")
 
 
@@ -1627,6 +1633,57 @@ def check_execute_code_guard(code: str, env_type: str, has_host_access: bool = F
         smart=approval_mode == "smart",
         pending_body=lambda: f"**Code:**\n```python\n{redact_approval_display(code)}\n```",
     )
+
+
+def evaluate_skydive_step(
+    *,
+    title: str,
+    code: str,
+    safety_mode: str = "normal",
+    private_app: Optional[str] = None,
+    risky: bool = False,
+    sensitive: bool = False,
+) -> dict:
+    """Unified GOOD-HERMES + openSkydive desktop step approval gate.
+
+    Respects active session YOLO / profile permissions while strictly preserving
+    non-bypassable hard boundaries: Private Mode AST isolation, `code_check`,
+    password guards, destructive/unreadable chords, and `ask_every_click`.
+    """
+    from tools.computer_use.skydive.hermes_gate_bridge import (
+        SafetyMode,
+        evaluate_unified_step,
+        parse_safety_mode,
+    )
+
+    mode_enum = parse_safety_mode(safety_mode, default=SafetyMode.SAFE)
+    res = evaluate_unified_step(
+        title=title,
+        code=code,
+        safety_mode=mode_enum,
+        private_app=private_app,
+        risky=risky,
+        sensitive=sensitive,
+    )
+    decision = res.decision
+    # Hard boundaries: Private mode refusals, AST refusals, password guards, risky chords,
+    # and explicit ask_every_click are NEVER bypassed by YOLO.
+    hard_boundary = (
+        res.password_sensitive
+        or bool(res.risky_chords)
+        or mode_enum == SafetyMode.ASK_EVERY_CLICK
+    )
+    if decision == "confirm" and not hard_boundary and _yolo_active():
+        decision = "allow"
+    return {
+        "decision": decision,
+        "reason": res.reason,
+        "private_refusal": res.private_refusal,
+        "is_input_action": res.is_input_action,
+        "risky_chords": list(res.risky_chords),
+        "password_sensitive": res.password_sensitive,
+        "safety_mode": mode_enum.value,
+    }
 
 
 # Load permanent allowlist from config on module import

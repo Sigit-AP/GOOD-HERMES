@@ -591,7 +591,34 @@ from hermes_cli.setup_quick import _run_portal_one_shot, _run_quick_setup
 
 # ── Main Wizard Orchestrator ──
 
+def setup_permissions(config: dict):
+    """Save only an explicitly confirmed choice in the current owner profile."""
+    from approval.profile_permissions import MODES, current_mode, notice, save_choice
+    from hermes_cli.config import is_managed
+    if is_managed() or is_noninteractive():
+        print_error("Permission changes require an interactive, owner-managed profile.")
+        return None
+    previous = current_mode()
+    modes = list(MODES)
+    print_header("Permissions for this profile")
+    print_info("Applies to every CLI, TUI and messaging session on this profile.")
+    if previous:
+        print_info(notice(previous))
+    options = [f"{label} - {description}" for label, description in MODES.values()]
+    index = prompt_choice("Choose how Hermes acts", options, modes.index(previous) if previous else 0)
+    if not 0 <= index < len(modes):
+        return previous
+    mode = modes[index]
+    print_info(notice(mode))
+    if not prompt_yes_no("Apply this mode to all channels of this profile?", default=False):
+        return previous
+    save_choice(mode)
+    print_success("Permission mode saved for future sessions.")
+    return mode
+
+
 SETUP_SECTIONS = [
+    ("permissions", "Permissions", setup_permissions),
     ("model", "Model & Provider", setup_model_provider),
     ("tts", "Text-to-Speech", setup_tts),
     ("terminal", "Terminal Backend", setup_terminal_backend),
@@ -621,6 +648,9 @@ def _run_setup_section(config: dict, section: str) -> None:
         return
     label, func = entry
     _print_banner(f"│     ☤ Hermes Setup — {label:<34s} │")
+    if section == "permissions":
+        _run_setup_steps([(label, lambda: func(config))])
+        return
     _run_setup_steps([(label, lambda: func(config))])
     save_config(config)
     print()
@@ -704,6 +734,13 @@ def _run_setup_wizard_impl(args):
     section = getattr(args, "section", None)
     if section:
         _run_setup_section(config, section)
+        return
+
+    from approval.profile_permissions import current_mode, SETUP_REQUIRED
+    if not current_mode() or reconfigure_requested:
+        _run_setup_steps([("Permissions", lambda: setup_permissions(config))])
+    if not current_mode():
+        print_error(SETUP_REQUIRED)
         return
 
     # Existing installation == a provider is configured (a claimed welcome trial counts)

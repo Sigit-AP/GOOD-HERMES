@@ -15,6 +15,8 @@ import type { HermesSkin } from './skin.js'
  *  plus the canonical-authority fields the legacy contract does not carry yet
  *  (`gateway/session_events.py` owner stamps and the durable admission FIFO). */
 export interface SessionInfo extends SessionLiveInfo {
+  permission_mode?: null | string
+  permission_notice?: string
   execution_epoch?: string
   execution_generation?: number
   execution_state?: string

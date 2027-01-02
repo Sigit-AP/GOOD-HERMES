@@ -1,0 +1,5 @@
+Package {
+    name: "skydive_qc"
+    version: "0.1.0"
+    entry: "skydive_qc.main"
+}

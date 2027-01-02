@@ -12,7 +12,13 @@ from typing import Any, Callable, Mapping, Optional
 
 from tools.registry import registry
 
-from tools.user_device.descriptor import DEVICE_TOOL_NAMES, agent_host_summary, agent_user_device, device_tool_names
+from tools.user_device.descriptor import (
+    DEVICE_TOOL_NAMES,
+    SKYDIVE_DEVICE_TOOL_NAMES,
+    agent_host_summary,
+    agent_user_device,
+    device_tool_names,
+)
 
 
 def device_property(descriptor: Mapping[str, Any], *, agent_side: bool = True) -> dict:
@@ -65,7 +71,7 @@ def apply_device_parameter(agent: Any, tools: list[dict], selected: Optional[Cal
             device_only = (name == "computer_use" and device is not None
                            and _props(tool).get("device") == device_property(device, agent_side=False))
             out.append(tool if device_only else _with_device(tool, prop))
-        elif name in DEVICE_TOOL_NAMES or name == "computer_use":
+        elif name in DEVICE_TOOL_NAMES or name == "computer_use" or name in SKYDIVE_DEVICE_TOOL_NAMES:
             out.append(_with_device(tool, None))
         else:
             out.append(tool)

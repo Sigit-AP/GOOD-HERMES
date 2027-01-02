@@ -679,3 +679,10 @@ def speak_text(text: str, stop_event: Optional[threading.Event] = None) -> None:
                         _debug("speak_text: recording resumed after TTS")
                     except Exception as e:
                         logger.warning("failed to resume recorder after TTS: %s", e)
+
+
+def get_live_duplex_voice_capabilities() -> dict[str, Any]:
+    """Return unified GOOD-HERMES + openSkydive full-duplex live voice & barge-in capabilities."""
+    from tools.computer_use.skydive.hermes_voice_bridge import live_voice_capabilities
+
+    return live_voice_capabilities()

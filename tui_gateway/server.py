@@ -1454,11 +1454,16 @@ def _session_info(agent, session: dict | None = None) -> dict:
     service_tier = getattr(agent, "service_tier", None) or mirror.get("service_tier") or ""
     # yolo ORs the same three sources check_all_command_guards() does (approvals.mode=off, the process
     # --yolo env, the per-session flag): the session flag alone would show "off" while config auto-approves.
+    from approval.profile_permissions import current_mode, notice
+    permission_mode = None
     try:
         from approval.gate import _YOLO_MODE_FROZEN, is_session_yolo_enabled
+        with _session_profile_runtime_scope(sess, hydrate_secrets=False):
+            permission_mode = current_mode()
+            approval_mode = _load_approval_mode()
         session_yolo = bool(is_session_yolo_enabled(session_key)) if session_key else False
-        approval_mode = _load_approval_mode()
-        yolo = bool(_YOLO_MODE_FROZEN) or session_yolo or approval_mode == "off"
+        yolo = approval_mode == "off" or (permission_mode is None and
+                                          (bool(_YOLO_MODE_FROZEN) or session_yolo))
     except Exception:
         yolo, approval_mode = False, "manual"
     # A switch queued mid-turn applies at next turn start (agent.model still reads the OLD model); report the
@@ -1483,6 +1488,7 @@ def _session_info(agent, session: dict | None = None) -> dict:
         "fast": service_tier in STATIC_TIERS and _fast_tier_applies(agent, model, pending_provider or provider,
                                                                     route_known=not pending_provider, tier=service_tier),
         "yolo": yolo, "approval_mode": approval_mode,
+        "permission_mode": permission_mode, "permission_notice": notice(permission_mode),
         "tools": dict(mirror.get("tools") or {}) if isinstance(mirror.get("tools"), dict) else {},
         "skills": dict(mirror.get("skills") or {}) if isinstance(mirror.get("skills"), dict) else {},
         "cwd": cwd, "branch": git_probe.branch(cwd), "project": _project_info_for_cwd(cwd),

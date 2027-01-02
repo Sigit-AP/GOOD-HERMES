@@ -122,6 +122,64 @@ def _cu_perms_grant(args) -> None:
     sys.exit(request_permissions_grant())
 
 
+def _cu_polyglot_doctor(args) -> int:
+    import json as _json
+    from tools.polyglot_runtime.doctor import run_polyglot_doctor
+
+    report = run_polyglot_doctor()
+    if bool(getattr(args, "json", False)):
+        print(_json.dumps(report, indent=2, sort_keys=True))
+    else:
+        print(f"Polyglot Device OS Doctor ({report['platform']}): {report['overall']}")
+        print(
+            f"  Contracts: {'ok' if report['contracts']['ok'] else 'fail'} "
+            f"({report['contracts']['fixture_count']} fixtures)"
+        )
+        ledger = report["ledger"]
+        print(
+            f"  Parity Ledger: {'ok' if ledger.get('ok') else 'fail'} "
+            f"({ledger.get('verified_total', 0)}/{ledger.get('total_files', 0)} verified, "
+            f"dropped={ledger.get('dropped_functional_count', '?')})"
+        )
+        for rt in report["runtimes"]:
+            mark = "OK" if rt["available"] else ("SKIP" if not rt["applicable_on_host"] else "MISSING")
+            ver = f" [{rt['version']}]" if rt["version"] else ""
+            print(f"  [{mark}] {rt['language']} ({rt['id']}): {rt['role']}{ver}")
+    return 0 if report["overall"] == "ok" else 1
+
+
+def _cu_qc(args) -> int:
+    from tools.polyglot_runtime.doctor import run_blood_qc
+
+    return run_blood_qc(
+        mode=str(getattr(args, "mode", "review-qc")),
+        path_num=int(getattr(args, "path", 1)),
+        run_bench=bool(getattr(args, "bench", False)),
+    )
+
+
+def _cu_mcp(args) -> int:
+    import json as _json
+    from tools.computer_use.skydive.hermes_mcp_bridge import print_mcp_client_config
+
+    if bool(getattr(args, "print_config", False)):
+        print(_json.dumps(print_mcp_client_config(), indent=2))
+        return 0
+    from tools.computer_use.skydive import mcp_server
+
+    argv: list[str] = []
+    if getattr(args, "tools", None):
+        t = "drive,handoff" if str(args.tools) == "all" else str(args.tools)
+        argv.extend(["--tools", t])
+    prev_argv = sys.argv
+    try:
+        sys.argv = ["hermes-device-mcp", *argv]
+        mcp_server.main()
+    finally:
+        sys.argv = prev_argv
+    return 0
+
+
 def build_computer_use_parser(subparsers) -> None:
     """Attach the ``computer-use`` subcommand to ``subparsers``."""
     computer_use_parser = subparsers.add_parser(
@@ -184,6 +242,51 @@ def build_computer_use_parser(subparsers) -> None:
     from hermes_cli.subcommands.computer_use_screen import build_screen_parser
     build_screen_parser(computer_use_sub, add_json_flag)
 
+    cu_polyglot = computer_use_sub.add_parser(
+        "polyglot-doctor",
+        help="Check all polyglot device runtimes (Blood, Rust, Python, TS, C#, Swift, C, Go), protocol contracts, and 1:1 parity ledger",
+    )
+    add_json_flag(cu_polyglot, "Emit the structured polyglot health payload as JSON.")
+
+    cu_qc = computer_use_sub.add_parser(
+        "qc",
+        help="Run the native Blood QC/Review gate and statistical benchmark harness",
+    )
+    cu_qc.add_argument(
+        "--mode",
+        choices=["review-qc", "final-bench"],
+        default="review-qc",
+        help="Run per-path review+QC gate or final test+benchmark gate.",
+    )
+    cu_qc.add_argument(
+        "--path",
+        type=int,
+        choices=range(1, 10),
+        default=1,
+        help="Global Path number (1..9) to audit.",
+    )
+    cu_qc.add_argument(
+        "--bench",
+        action="store_true",
+        help="Also execute `blood bench` statistical benchmarks.",
+    )
+
+    cu_mcp = computer_use_sub.add_parser(
+        "mcp",
+        help="Run the unified Device MCP server (Drive & Handoff modes) or print client configs",
+    )
+    cu_mcp.add_argument(
+        "--tools",
+        choices=["all", "drive", "handoff"],
+        default="all",
+        help="Which MCP tool subset to expose (default: all).",
+    )
+    cu_mcp.add_argument(
+        "--print-config",
+        action="store_true",
+        help="Print ready-to-paste MCP configs for Claude Code, Codex, and Cursor then exit.",
+    )
+
     def _cu_screen(args):
         return args.screen_func(args)
 
@@ -193,8 +296,16 @@ def build_computer_use_parser(subparsers) -> None:
             return handler(args)
         computer_use_perms.print_help()
 
-    _actions = {"install": _cu_install, "status": _cu_status, "doctor": _cu_doctor,
-                "permissions": _cu_permissions, "screen": _cu_screen}
+    _actions = {
+        "install": _cu_install,
+        "status": _cu_status,
+        "doctor": _cu_doctor,
+        "permissions": _cu_permissions,
+        "screen": _cu_screen,
+        "polyglot-doctor": _cu_polyglot_doctor,
+        "qc": _cu_qc,
+        "mcp": _cu_mcp,
+    }
 
     def cmd_computer_use(args):
         handler = _actions.get(getattr(args, "computer_use_action", None))

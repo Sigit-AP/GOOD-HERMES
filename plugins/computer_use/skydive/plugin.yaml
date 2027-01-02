@@ -1,0 +1,6 @@
+name: skydive
+description: >-
+  openSkydive / patched openJiuwen desktop driver (106 production patches + native Swift/C/C# screen-stream
+  + multi-step run_plan + log password redaction) integrated natively into GOOD-HERMES.
+version: 1.0.0
+author: GOOD-HERMES (integrated from ThinkFlowLab/openSkydive, Apache-2.0)

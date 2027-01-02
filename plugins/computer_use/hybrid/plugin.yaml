@@ -1,0 +1,7 @@
+name: hybrid
+description: >-
+  Unified Hybrid Dual-Driver — combines GOOD-HERMES cua-driver (no-foreground background, Wayland,
+  bot_desktop sandbox) with openSkydive (106 driver patches, native Swift/C/C# screen-stream,
+  run_plan, instant commands, System-1 locate/watch_and_click, and log redaction).
+version: 1.0.0
+author: GOOD-HERMES

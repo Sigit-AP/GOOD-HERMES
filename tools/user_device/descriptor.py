@@ -17,10 +17,16 @@ from terminal_backends.config import _tenv
 
 # Tools whose schema gains ``device`` and whose ``device="user"`` call runs on the user's computer.
 DEVICE_TOOL_NAMES = ("terminal", "read_file", "write_file", "patch", "search_files")
+SKYDIVE_DEVICE_TOOL_NAMES = (
+    "computer_use_plan",
+    "computer_use_instant",
+    "computer_use_locate",
+    "computer_use_watch_click",
+)
 
 # What the agent's tools and prompt are built from; a change of any of these rebuilds the agent.
 _FINGERPRINT_FIELDS = ("device_id", "os", "os_version", "arch", "hostname", "username", "home", "shell",
-                       "shell_available", "cwd", "computer_use")
+                       "shell_available", "cwd", "computer_use", "skydive_device")
 
 _build_device: contextvars.ContextVar[Optional[Mapping[str, Any]]] = contextvars.ContextVar(
     "user_device_build", default=None)
@@ -36,10 +42,16 @@ def device_fingerprint(descriptor: Optional[Mapping[str, Any]]) -> str:
 
 def device_tool_names(descriptor: Optional[Mapping[str, Any]]) -> tuple[str, ...]:
     """The tools a ``device`` parameter is offered on for *descriptor* (none without a device);
-    ``computer_use`` only when the app found cua-driver on that computer."""
+    ``computer_use`` only when the app found cua-driver on that computer, and unified Skydive
+    device tools when ``skydive_device`` is declared."""
     if not descriptor:
         return ()
-    return (*DEVICE_TOOL_NAMES, "computer_use") if descriptor.get("computer_use") else DEVICE_TOOL_NAMES
+    names = list(DEVICE_TOOL_NAMES)
+    if descriptor.get("computer_use"):
+        names.append("computer_use")
+    if descriptor.get("skydive_device"):
+        names.extend(SKYDIVE_DEVICE_TOOL_NAMES)
+    return tuple(names)
 
 
 @contextlib.contextmanager

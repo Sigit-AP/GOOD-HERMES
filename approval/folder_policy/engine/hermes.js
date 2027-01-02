@@ -2,7 +2,7 @@
 // Local-only, one JSON request per process. Never execute or log command contents.
 const fs = require('node:fs');
 const {loadConfigStrict, evaluate} = require('./folder-permission-guard');
-function inspect({configPath, session, tool, targets, command, questions}) {
+function inspect({configPath, session, tool, targets, command, questions, builtin}) {
   if (tool === 'ask_question') {
     const guard = require('./ask-question-guard');
     const result = guard.evaluate({toolCall:{name:tool, args:{questions}}});
@@ -10,6 +10,10 @@ function inspect({configPath, session, tool, targets, command, questions}) {
   }
   if (!['read_file','write_file','edit_file','run_command'].includes(tool)) return 'invalid-policy';
   const loaded = loadConfigStrict(configPath);
+  if (builtin && loaded.missing) {
+    loaded.config.defaultUnregisteredBehavior = 'allow';
+    loaded.missing = false;
+  }
   if (loaded.error || loaded.missing || !targets.length) return 'invalid-policy';
   let decision = 'allow';
   for (const target of targets) {

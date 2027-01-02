@@ -1,0 +1,30 @@
+namespace skydive_qc
+
+pub fn bench_validate_fixture_line(mut b: std.perf.Bencher) -> u64 {
+    let line = "{\"dir\":\"event\",\"type\":\"step\",\"task\":\"t1\",\"n\":1,\"title\":\"Clicking Export\",\"dry\":false}"
+    let acc: u64 = 0
+    while b.step() {
+        let code = validate_fixture_line(line)
+        acc = acc.wrapping_add(code.to_u64())
+    }
+    acc
+}
+
+pub fn bench_audit_ledger_small(mut b: std.perf.Bencher) -> u64 {
+    let ledger = "{\"total_files\":2,\"dropped_functional_count\":0,\"entries\":[{\"integration_mode\":\"PORT_1_TO_1\",\"global_path\":1,\"status\":\"VERIFIED_GREEN\"},{\"integration_mode\":\"MERGE_ELEVATE\",\"global_path\":2,\"status\":\"PENDING\"}]}"
+    let acc: u64 = 0
+    while b.step() {
+        let res = audit_ledger_text(ledger, 1)
+        acc = acc.wrapping_add(res.path_parity_pct)
+    }
+    acc
+}
+
+pub fn bench_score_12_dimensions(mut b: std.perf.Bencher) -> u64 {
+    let vals: Vec<u64> = [92, 93, 84, 93, 94, 84, 93, 95, 94, 93, 94, 91]
+    let acc: u64 = 0
+    while b.step() {
+        acc = acc.wrapping_add(score_12_dimensions(vals))
+    }
+    acc
+}

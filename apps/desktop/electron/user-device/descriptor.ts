@@ -182,12 +182,19 @@ export interface DeviceFacts {
   shellExecutable: null | string
   /** The cua-driver commands run with: its dir is prepended to the exec PATH so `cua-driver` names it. */
   cuaDriver: null | string
+  /** True when the host supports unified openSkydive polyglot device capabilities. */
+  skydiveDeviceSupported: boolean
+}
+
+export function detectSkydiveDeviceSupport(host: Pick<DescriptorHost, 'platform'>): boolean {
+  return host.platform === 'win32' || host.platform === 'darwin' || host.platform === 'linux'
 }
 
 export function detectDeviceFacts(host: DescriptorHost, deviceId: string): DeviceFacts {
   const osName = deviceOs(host.platform)
   const shellExecutable = deviceShell(host)
   const cuaDriver = findCuaDriver(host)
+  const skydiveDeviceSupported = detectSkydiveDeviceSupport(host)
 
   return {
     cuaDriver,
@@ -206,6 +213,7 @@ export function detectDeviceFacts(host: DescriptorHost, deviceId: string): Devic
       temp_dir: shellPath(host.tmpdir, host.platform),
       username: host.username
     },
-    shellExecutable
+    shellExecutable,
+    skydiveDeviceSupported
   }
 }

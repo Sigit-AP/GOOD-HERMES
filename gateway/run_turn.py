@@ -264,6 +264,10 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             await self._record_room_silence_decision(
                 session_key, agent_result, _intentional_silence,
                 display_kind=prepared.persist_user_display_kind, reply_expected=event.reply_expected)
+            # Keep permission receipts out of model history and silent turns.
+            receipt = getattr(prepared, "permission_notice", None)
+            if isinstance(receipt, str) and not _intentional_silence and not agent_result.get("already_sent"):
+                response = f"{receipt}\n\n{response}" if response else receipt
             return await self._deliver_turn_response_then_limit_offer(
                 event, source, session_entry, session_key, run_generation,
                 agent_result, agent_messages, response, _footer_line, _intentional_silence,

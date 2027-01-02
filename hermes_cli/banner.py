@@ -625,8 +625,9 @@ def _banner_left_lines(model: str, cwd: str, session_id, context_length, provide
     else:
         model_short = model.split("/")[-1].removesuffix(".gguf")
         lines.append(f"[{accent}]{_short_label(model_short)}[/]{ctx_str}{nous_str}")
-    if os.getenv("HERMES_YOLO_MODE"):
-        lines.append(f"[bold red]⚠ YOLO mode[/] [dim {dim}]— all approval prompts bypassed[/]")
+    from approval.profile_permissions import current_mode
+    if current_mode() == "yolo":
+        lines.append(f"[bold red]YOLO mode[/] [dim {dim}] - ordinary approvals skipped[/]")
     lines.append(f"[dim {dim}]{cwd}[/]")
     if session_id:
         lines.append(f"[dim {_skin_color('session_border', '#8B8682')}]Session: {session_id}[/]")

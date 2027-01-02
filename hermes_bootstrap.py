@@ -360,10 +360,12 @@ def install_never_free_environ() -> None:
     import ctypes
 
     try:
-        libc = ctypes.CDLL(None)
+        # Use glibc's own handle. Some standalone interpreters do not expose
+        # the process-wide handle in a form accepted by ctypes.in_dll().
+        libc = ctypes.CDLL("libc.so.6")
         environ = ctypes.c_void_p.in_dll(libc, "environ")
         getenv = libc.getenv
-    except (AttributeError, OSError, ValueError):
+    except (AttributeError, OSError, TypeError, ValueError):
         return
     getenv.restype, getenv.argtypes = ctypes.c_void_p, [ctypes.c_char_p]
     real_putenv, real_unsetenv = os.putenv, os.unsetenv

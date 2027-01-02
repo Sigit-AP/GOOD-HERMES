@@ -435,6 +435,7 @@ import {
 } from './payload-backend'
 import { petOverlayClickThrough, shouldPopInOnOverlayClosed } from './pet-overlay'
 import { placePetOverlay, registerPetOverlayIpc } from './pet-overlay-ipc'
+import { registerSkydiveOverlayIpc } from './skydive-overlay'
 import {
   buildRegistryProfileRoutes,
   isLocalEnumerationFailure,
@@ -13624,6 +13625,19 @@ registerPetOverlayIpc({
   openPetOverlay,
   closePetOverlay
 })
+
+// --- Skydive Desktop Overlay (Pill/Panel/Ring/Guide/Alarm) — see skydive-overlay.ts. ---
+const skydiveOverlayIpc = registerSkydiveOverlayIpc(ipcMain, {
+  isTrustedSender: event => {
+    if (!event?.sender) return false
+    const allowedIds = new Set<number>()
+    if (mainWindow && !mainWindow.isDestroyed()) allowedIds.add(mainWindow.webContents.id)
+    if (petOverlayWindow && !petOverlayWindow.isDestroyed()) allowedIds.add(petOverlayWindow.webContents.id)
+    if (hudWindow && !hudWindow.isDestroyed()) allowedIds.add(hudWindow.webContents.id)
+    return typeof event.sender.id === 'number' && allowedIds.has(event.sender.id)
+  }
+})
+void skydiveOverlayIpc
 
 // --- HUD mode (chrome-free floating chat) — see hud-ipc.ts. ---------------
 const hudIpc = registerHudIpc({

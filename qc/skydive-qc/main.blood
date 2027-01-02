@@ -1,0 +1,113 @@
+namespace skydive_qc
+
+fn find_arg_value(args: Vec<str>, flag: str, fallback: str) -> str {
+    let n = args.len()
+    for i in 0..n {
+        if args[i] == flag && i + 1 < n {
+            return args[i + 1].clone()
+        }
+    }
+    fallback.clone()
+}
+
+fn escape_json(s: str) -> str {
+    s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+}
+
+pub fn run_cli(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let mode = find_arg_value(args, "--mode", "review-qc")
+    let path_str = find_arg_value(args, "--path", "1")
+    let repo = find_arg_value(args, "--repo", "../..")
+    let path_parsed = std.num.parse_u64(path_str) ?? 0
+    if path_parsed < 1 || path_parsed > 9 {
+        std.sys.Stdio.write_out("{\"engine\":\"blood-native-qc\",\"verdict\":\"REJECT\",\"score\":0,\"reason\":\"REJECT: --path must be an integer between 1 and 9\"}\n")?
+        return 1
+    }
+    let target_path = path_parsed
+
+    let fixtures_text = std.sys.Fs.read_text(std.path.join(repo, "protocol/device/fixtures.jsonl"))?
+    let timers_text = std.sys.Fs.read_text(std.path.join(repo, "protocol/device/timers.json"))?
+    let intent_text = std.sys.Fs.read_text(std.path.join(repo, "protocol/device/voice_intent_tool.json"))?
+    let addr_text = std.sys.Fs.read_text(std.path.join(repo, "protocol/device/voice_chat_addresses.json"))?
+    let manifest_text = std.sys.Fs.read_text(std.path.join(repo, "protocol/device/polyglot_manifest.json"))?
+    let ledger_text = std.sys.Fs.read_text(std.path.join(repo, "docs/skydive-integration/PARITY_LEDGER.json"))?
+
+    let fx = validate_fixtures_text(fixtures_text)
+    let timers_ok = validate_timers_text(timers_text)
+    let intent_ok = validate_voice_intent_text(intent_text)
+    let addr_ok = validate_voice_addresses_text(addr_text)
+    let manifest_ok = validate_manifest_text(manifest_text)
+    let shipping_docs_present = check_shipping_artifacts(repo)
+    let shipping_docs_ok = shipping_docs_present == 7
+    let contracts_ok = fx.ok && timers_ok && intent_ok && addr_ok && manifest_ok && shipping_docs_ok
+
+    let ledger = audit_ledger_on_disk(ledger_text, repo, target_path)
+    let verdict = evaluate_qc_gate(mode, contracts_ok, ledger)
+
+    let fx_score: u64 = if fx.ok { 100 } else { 0 }
+    let timers_score: u64 = if timers_ok { 100 } else { 0 }
+    let intent_score: u64 = if intent_ok { 100 } else { 0 }
+    let addr_score: u64 = if addr_ok { 100 } else { 0 }
+    let manifest_score: u64 = if manifest_ok { 100 } else { 0 }
+    let docs_score: u64 = (shipping_docs_present * 100) / 7
+    let drop_score: u64 = if ledger.dropped_functional == 0 { 100 } else { 0 }
+    let disk_score: u64 = if ledger.missing_on_disk == 0 { 100 } else { 0 }
+    let dims: [u64] = [
+        fx_score,
+        timers_score,
+        intent_score,
+        addr_score,
+        manifest_score,
+        docs_score,
+        drop_score,
+        disk_score,
+        ledger.path_parity_pct,
+        ledger.overall_parity_pct,
+        verdict.score,
+        if verdict.approved { 100 } else { 0 },
+    ]
+    let dim_avg = score_12_dimensions(dims)
+
+    let verdict_label = if verdict.approved { "APPROVE" } else { "REJECT" }
+    let safe_mode = escape_json(mode)
+    let safe_reason = escape_json(verdict.reason)
+    let report = """
+{
+  "engine": "blood-native-qc",
+  "mode": "$safe_mode",
+  "global_path": $target_path,
+  "verdict": "$verdict_label",
+  "score": ${verdict.score},
+  "dimensions_12_avg": $dim_avg,
+  "gate_target": ${verdict.gate_target},
+  "reason": "$safe_reason",
+  "contracts": {
+    "ok": $contracts_ok,
+    "fixtures_total": ${fx.total_lines},
+    "events": ${fx.event_count},
+    "commands": ${fx.command_count},
+    "errors": ${fx.error_count},
+    "shipping_docs_present": $shipping_docs_present,
+    "shipping_docs_required": 7
+  },
+  "ledger": {
+    "ok": ${ledger.ok},
+    "total_files": ${ledger.total_counted},
+    "dropped_functional": ${ledger.dropped_functional},
+    "missing_on_disk": ${ledger.missing_on_disk},
+    "verified_total": ${ledger.verified_total},
+    "path_verified": ${ledger.path_verified},
+    "path_total": ${ledger.path_total},
+    "path_parity_pct": ${ledger.path_parity_pct},
+    "overall_parity_pct": ${ledger.overall_parity_pct}
+  }
+}
+"""
+    std.sys.Stdio.write_out(report)?
+    if verdict.approved { 0 } else { 1 }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let args = std.os.args()
+    run_cli(args)?
+}

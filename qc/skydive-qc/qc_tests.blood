@@ -1,0 +1,126 @@
+namespace skydive_qc
+
+test "validate_fixtures_accepts_valid_jsonl" {
+    let sample = """
+{"dir":"event","type":"thinking","task":"t1"}
+{"dir":"command","type":"start","task":"t1","text":"hi"}
+"""
+    let stats = validate_fixtures_text(sample)
+    assert stats.ok
+    assert stats.total_lines == 2
+    assert stats.event_count == 1
+    assert stats.command_count == 1
+    assert stats.error_count == 0
+}
+
+test "validate_fixtures_rejects_bad_dir_or_missing_type" {
+    let bad = """
+{"dir":"unknown","type":"thinking"}
+{"dir":"event"}
+"""
+    let stats = validate_fixtures_text(bad)
+    assert !stats.ok
+    assert stats.error_count == 2
+}
+
+test "validate_protocol_contracts_positive_and_negative" {
+    assert validate_timers_text("{\"version\":1,\"timers\":[{},{},{}]}")
+    assert !validate_timers_text("{\"version\":1,\"timers\":[{}]}")
+    assert !validate_voice_intent_text("{\"name\":\"act\",\"kinds\":[],\"examples\":[]}")
+    assert !validate_voice_addresses_text("[\"one\"]")
+    assert validate_manifest_text("{\"schema_version\":1,\"runtimes\":[{\"language\":\"blood\"},{\"language\":\"rust\"},{\"language\":\"python\"},{\"language\":\"typescript\"},{\"language\":\"csharp\"},{\"language\":\"swift\"},{\"language\":\"c\"},{\"language\":\"go\"}]}")
+    assert !validate_manifest_text("{\"schema_version\":1,\"runtimes\":[{\"language\":\"python\"}]}")
+}
+
+test "audit_ledger_enforces_zero_drop_and_path_parity" {
+    let good_ledger = """
+{
+  "total_files": 2,
+  "dropped_functional_count": 0,
+  "entries": [
+    {"integration_mode": "PORT_1_TO_1", "global_path": 1, "status": "VERIFIED_GREEN"},
+    {"integration_mode": "PORT_1_TO_1", "global_path": 2, "status": "PENDING"}
+  ]
+}
+"""
+    let audit = audit_ledger_text(good_ledger, 1)
+    assert audit.ok
+    assert audit.path_total == 1
+    assert audit.path_verified == 1
+    assert audit.path_parity_pct == 100
+    assert audit.overall_parity_pct == 50
+
+    let v_path = evaluate_qc_gate("review-qc", true, audit)
+    assert v_path.approved
+    assert v_path.score == 100
+
+    let v_final = evaluate_qc_gate("final-bench", true, audit)
+    assert !v_final.approved
+}
+
+test "audit_ledger_rejects_dropped_entry_count_mismatch_and_malformed_json" {
+    let bad_drop = """
+{
+  "total_files": 1,
+  "dropped_functional_count": 0,
+  "entries": [
+    {"integration_mode": "DROPPED", "global_path": 1, "status": "VERIFIED_GREEN"}
+  ]
+}
+"""
+    assert !audit_ledger_text(bad_drop, 1).ok
+
+    let bad_count = """
+{
+  "total_files": 5,
+  "dropped_functional_count": 0,
+  "entries": [
+    {"integration_mode": "PORT_1_TO_1", "global_path": 1, "status": "VERIFIED_GREEN"}
+  ]
+}
+"""
+    assert !audit_ledger_text(bad_count, 1).ok
+    assert !audit_ledger_text("{not-json", 1).ok
+}
+
+test "audit_ledger_on_disk_rejects_missing_merge_elevate_and_brand_replaced" {
+    let ledger_missing_merge = """
+{
+  "total_files": 2,
+  "dropped_functional_count": 0,
+  "entries": [
+    {"integration_mode": "MERGE_ELEVATE", "global_path": 9, "status": "VERIFIED_GREEN", "target_path": "definitely/missing/merge_target.json"},
+    {"integration_mode": "BRAND_REPLACED", "global_path": 9, "status": "VERIFIED_GREEN", "target_path": "definitely/missing/brand_target.svg"}
+  ]
+}
+"""
+    provide { std.sys.MemFs } {
+        let audit = audit_ledger_on_disk(ledger_missing_merge, ".", 9)
+        assert !audit.ok
+        assert audit.missing_on_disk == 2
+        let v = evaluate_qc_gate("final-bench", true, audit)
+        assert !v.approved
+    }
+}
+
+test "score_12_dimensions_average" {
+    let vals: Vec<u64> = [99, 100, 99, 100, 99, 100, 99, 100, 99, 100, 99, 100]
+    let avg = score_12_dimensions(vals)
+    assert avg == 99
+}
+
+test "scorer_rejects_unknown_mode" {
+    let good_ledger = """
+{
+  "total_files": 1,
+  "dropped_functional_count": 0,
+  "entries": [
+    {"integration_mode": "PORT_1_TO_1", "global_path": 1, "status": "VERIFIED_GREEN"}
+  ]
+}
+"""
+    let audit = audit_ledger_text(good_ledger, 1)
+    let v = evaluate_qc_gate("bogus-mode", true, audit)
+    assert !v.approved
+    assert v.score == 0
+}

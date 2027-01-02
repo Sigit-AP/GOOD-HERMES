@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "name": "good-hermes-polyglot-device-os",
+  "description": "Cross-language native device runtime manifest for GOOD-HERMES (all languages first-class, never Python-only).",
+  "protocol_contracts": [
+    "protocol/device/fixtures.jsonl",
+    "protocol/device/timers.json",
+    "protocol/device/voice_intent_tool.json",
+    "protocol/device/voice_chat_addresses.json"
+  ],
+  "runtimes": [
+    {
+      "id": "blood",
+      "language": "blood",
+      "role": "qc_review_and_benchmark_gate",
+      "binary": "blood",
+      "version_args": ["--version"],
+      "platforms": ["windows", "macos", "linux"],
+      "project_path": "qc/skydive-qc",
+      "required_for": ["per_path_qc", "final_benchmark", "contract_verification"]
+    },
+    {
+      "id": "rust",
+      "language": "rust",
+      "role": "native_os_hooks_audio_aec_and_cua_driver",
+      "binary": "cargo",
+      "version_args": ["--version"],
+      "platforms": ["windows", "macos", "linux"],
+      "project_path": "native/device-helper",
+      "required_for": ["cua_driver", "esc_esc_hook", "pointer_tracker", "audio_duplex_aec", "mcp_socket"]
+    },
+    {
+      "id": "python",
+      "language": "python",
+      "role": "agent_orchestration_plan_instant_vision_voice",
+      "binary": "python",
+      "version_args": ["--version"],
+      "platforms": ["windows", "macos", "linux"],
+      "project_path": "tools/computer_use/skydive",
+      "required_for": ["run_plan", "instant_commands", "safety_gate", "undo", "locate", "live_voice"]
+    },
+    {
+      "id": "typescript",
+      "language": "typescript",
+      "role": "desktop_electron_overlay_and_protocol_types",
+      "binary": "node",
+      "version_args": ["--version"],
+      "platforms": ["windows", "macos", "linux"],
+      "project_path": "apps/desktop",
+      "required_for": ["overlay_pill_panel", "guide_circles", "edge_ring", "user_device_authority"]
+    },
+    {
+      "id": "csharp",
+      "language": "csharp",
+      "role": "windows_native_screen_stream_and_uia",
+      "binary": "dotnet",
+      "version_args": ["--version"],
+      "platforms": ["windows"],
+      "project_path": "native/screen-stream-win",
+      "required_for": ["windows_screen_stream", "windows_direct_input"]
+    },
+    {
+      "id": "swift",
+      "language": "swift",
+      "role": "macos_screencapturekit_stream_and_hide_app",
+      "binary": "swift",
+      "version_args": ["--version"],
+      "platforms": ["macos"],
+      "project_path": "native/screen-stream-macos",
+      "required_for": ["macos_screen_stream", "macos_hide_app"]
+    },
+    {
+      "id": "c",
+      "language": "c",
+      "role": "linux_x11_screen_stream_and_c_shims",
+      "binary": "cc",
+      "version_args": ["--version"],
+      "platforms": ["linux", "macos"],
+      "project_path": "native/screen-stream-linux",
+      "required_for": ["linux_x11_screen_stream", "macos_cshim"]
+    },
+    {
+      "id": "go",
+      "language": "go",
+      "role": "extensible_polyglot_worker_slot",
+      "binary": "go",
+      "version_args": ["version"],
+      "platforms": ["windows", "macos", "linux"],
+      "project_path": "",
+      "required_for": ["optional_extensible_worker"]
+    }
+  ]
+}

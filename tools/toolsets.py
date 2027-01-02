@@ -117,6 +117,17 @@ TOOLSETS = {
         "or keyboard focus. Works with any tool-capable model.",
         ["computer_use"],
     ),
+    "computer_use_skydive": _ts(
+        "Unified openSkydive polyglot device capabilities — multi-step run_plan batch "
+        "execution, 40+ zero-LLM instant commands, System-1 vision locate, and bounded "
+        "watch_and_click loops under GOOD-HERMES's hard safety gate.",
+        [
+            "computer_use_plan",
+            "computer_use_instant",
+            "computer_use_locate",
+            "computer_use_watch_click",
+        ],
+    ),
     "terminal": _ts("Terminal/command execution and process management tools", ["terminal", "process_manage"]),
     "skills": _ts(
         "Access, create, edit, and manage skill documents with specialized "

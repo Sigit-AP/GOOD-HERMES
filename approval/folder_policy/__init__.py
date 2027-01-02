@@ -11,17 +11,44 @@ _ENGINE = Path(__file__).resolve().parent / "engine" / "hermes.js"
 _FAILURE = "Folder policy unavailable. Operation blocked."
 
 
+def _node_binary(search):
+    node = shutil.which("node.exe" if os.name == "nt" else "node", path=search)
+    if node is None:
+        # A portable payload ships Node in the PM store, outside the system PATH.
+        # This lookup only reads installed facts and never installs dependencies.
+        from pm import installed_package
+
+        installed = installed_package("node")
+        node = str(installed.binary) if installed and installed.binary else None
+    if node and Path(node).is_absolute() and Path(node).resolve().parent != Path.cwd():
+        return node
+    return None
+
+
 def check(tool, targets, command="", *, host=None, questions=None):
     """Return a refusal or None. Defer target resolution until the profile opts in."""
     from hermes_constants import get_hermes_home
 
     try:
+        from approval.profile_permissions import (
+            FILE, SETUP_REQUIRED, WIZARD_ONLY, current_mode, selection_revoked,
+        )
+        mode = current_mode()
+        if mode is None and selection_revoked():
+            return SETUP_REQUIRED
+        if mode == "read" and tool not in {"read_file", "ask_question"}:
+            return "Read mode does not allow commands or edits."
+        if mode in {"read", "manual", "smart"} and tool == "ask_question":
+            return None
         config = get_hermes_home() / "folder-permissions.json"
         try:
             config.lstat()
+            present = True
         except FileNotFoundError:
+            present = False
+        if not present and not mode:
             return None
-        if not config.is_file() or config.is_symlink():
+        if present and (not config.is_file() or config.is_symlink()):
             return _FAILURE
         if host and not host():
             return None
@@ -35,11 +62,17 @@ def check(tool, targets, command="", *, host=None, questions=None):
             part for part in os.get_exec_path()
             if os.path.isabs(part) and Path(part).resolve() != Path.cwd()
         )
-        node = shutil.which("node.exe" if os.name == "nt" else "node", path=search)
-        if not node or not Path(node).is_absolute() or Path(node).resolve().parent == Path.cwd():
+        if tool in {"edit_file", "write_file"}:
+            controls = {config.resolve(), (config.parent / FILE).resolve()}
+            if any(Path(p).resolve() in controls for p in paths):
+                return WIZARD_ONLY
+        if tool == "run_command" and any(name in command.lower() for name in (FILE, config.name)):
+            return WIZARD_ONLY
+        node = _node_binary(search)
+        if not node:
             return _FAILURE
         request = dict(configPath=str(config), session=get_current_session_key(default=""),
-                       tool=tool, targets=paths, command=command, questions=questions)
+                       tool=tool, targets=paths, command=command, questions=questions, builtin=not present)
         # No shell, inherited NODE_OPTIONS or secrets. Keep host path variables for native resolution.
         env = {k: v for k, v in os.environ.items() if k.upper() in {
             "SYSTEMROOT", "SYSTEMDRIVE", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE",

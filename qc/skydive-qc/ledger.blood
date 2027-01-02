@@ -1,0 +1,198 @@
+namespace skydive_qc
+
+pub struct LedgerAudit {
+    pub ok: bool
+    pub total_declared: u64
+    pub total_counted: u64
+    pub dropped_functional: u64
+    pub missing_on_disk: u64
+    pub verified_total: u64
+    pub path_total: u64
+    pub path_verified: u64
+    pub path_parity_pct: u64
+    pub overall_parity_pct: u64
+}
+
+pub fn audit_ledger_text(text: str, target_path: u64) -> LedgerAudit {
+    let bytes: [u8] = text
+    let c = std.json.Cursor.new(bytes)
+    try {
+        let total_declared = c.field("total_files")?.as_u64()?
+        let dropped = c.field("dropped_functional_count")?.as_u64()?
+        let entries = c.field("entries")?
+
+        let counted: u64 = 0
+        let verified_total: u64 = 0
+        let path_total: u64 = 0
+        let path_verified: u64 = 0
+        let any_dropped_entry = false
+
+        while entries.next_elem()? is .Some(item) {
+            counted += 1
+            let mode = item.field("integration_mode")?.as_str()?
+            if mode == "DROPPED" {
+                any_dropped_entry = true
+            }
+            let status = item.field("status")?.as_str()?
+            let gp = item.field("global_path")?.as_u64()?
+            let is_green = status == "VERIFIED_GREEN"
+            if is_green {
+                verified_total += 1
+            }
+            if gp == target_path {
+                path_total += 1
+                if is_green {
+                    path_verified += 1
+                }
+            }
+        }
+
+        let path_pct: u64 = if path_total > 0 {
+            (path_verified * 100) / path_total
+        } else {
+            0
+        }
+        let overall_pct: u64 = if counted > 0 {
+            (verified_total * 100) / counted
+        } else {
+            0
+        }
+        let ok = dropped == 0 && !any_dropped_entry && counted > 0 && counted == total_declared
+        LedgerAudit {
+            ok: ok,
+            total_declared: total_declared,
+            total_counted: counted,
+            dropped_functional: dropped,
+            missing_on_disk: 0,
+            verified_total: verified_total,
+            path_total: path_total,
+            path_verified: path_verified,
+            path_parity_pct: path_pct,
+            overall_parity_pct: overall_pct,
+        }
+    } catch {
+        std.json.Bad { .. } => LedgerAudit {
+            ok: false,
+            total_declared: 0,
+            total_counted: 0,
+            dropped_functional: 999,
+            missing_on_disk: 0,
+            verified_total: 0,
+            path_total: 0,
+            path_verified: 0,
+            path_parity_pct: 0,
+            overall_parity_pct: 0,
+        }
+    }
+}
+
+pub fn audit_ledger_on_disk(text: str, repo: str, target_path: u64) -> LedgerAudit needs { std.sys.Fs } {
+    let bytes: [u8] = text
+    let c = std.json.Cursor.new(bytes)
+    try {
+        let total_declared = c.field("total_files")?.as_u64()?
+        let dropped = c.field("dropped_functional_count")?.as_u64()?
+        let entries = c.field("entries")?
+
+        let counted: u64 = 0
+        let verified_total: u64 = 0
+        let path_total: u64 = 0
+        let path_verified: u64 = 0
+        let missing_on_disk: u64 = 0
+        let any_dropped_entry = false
+        let last_checked_path = ""
+        let last_checked_ok = false
+
+        while entries.next_elem()? is .Some(item) {
+            counted += 1
+            let mode = item.field("integration_mode")?.as_str()?
+            if mode == "DROPPED" {
+                any_dropped_entry = true
+            }
+            let status = item.field("status")?.as_str()?
+            let gp = item.field("global_path")?.as_u64()?
+            let tpath = item.field("target_path")?.as_str()?
+            let is_green = status == "VERIFIED_GREEN"
+            // Verify on-disk existence for ALL integration modes (PORT_1_TO_1, MERGE_ELEVATE, BRAND_REPLACED)
+            if is_green {
+                let present = if tpath == last_checked_path {
+                    last_checked_ok
+                } else {
+                    let full = std.path.join(repo, tpath)
+                    let ok_now = try { std.sys.Fs.exists(full)? } catch { std.sys.IoError { .. } => false }
+                    last_checked_path = tpath.clone()
+                    last_checked_ok = ok_now
+                    ok_now
+                }
+                if !present {
+                    missing_on_disk += 1
+                }
+                verified_total += 1
+            }
+            if gp == target_path {
+                path_total += 1
+                if is_green {
+                    path_verified += 1
+                }
+            }
+        }
+
+        let path_pct: u64 = if path_total > 0 {
+            (path_verified * 100) / path_total
+        } else {
+            0
+        }
+        let overall_pct: u64 = if counted > 0 {
+            (verified_total * 100) / counted
+        } else {
+            0
+        }
+        let ok = dropped == 0 && !any_dropped_entry && missing_on_disk == 0 && counted > 0 && counted == total_declared
+        LedgerAudit {
+            ok: ok,
+            total_declared: total_declared,
+            total_counted: counted,
+            dropped_functional: dropped,
+            missing_on_disk: missing_on_disk,
+            verified_total: verified_total,
+            path_total: path_total,
+            path_verified: path_verified,
+            path_parity_pct: path_pct,
+            overall_parity_pct: overall_pct,
+        }
+    } catch {
+        std.json.Bad { .. } => LedgerAudit {
+            ok: false,
+            total_declared: 0,
+            total_counted: 0,
+            dropped_functional: 999,
+            missing_on_disk: 999,
+            verified_total: 0,
+            path_total: 0,
+            path_verified: 0,
+            path_parity_pct: 0,
+            overall_parity_pct: 0,
+        }
+    }
+}
+
+pub fn check_shipping_artifacts(repo: str) -> u64 needs { std.sys.Fs } {
+    let docs: [str] = [
+        "docs/skydive-integration/architecture.md",
+        "docs/skydive-integration/flows.md",
+        "docs/skydive-integration/permissions.md",
+        "docs/skydive-integration/variables.md",
+        "docs/skydive-integration/automation.md",
+        "docs/skydive-integration/cron.md",
+        "docs/skydive-integration/tests.md",
+    ]
+    let present: u64 = 0
+    for rel in docs {
+        let full = std.path.join(repo, rel)
+        let ok_now = try { std.sys.Fs.exists(full)? } catch { std.sys.IoError { .. } => false }
+        if ok_now {
+            present += 1
+        }
+    }
+    present
+}

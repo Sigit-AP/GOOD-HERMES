@@ -832,6 +832,7 @@ class GatewayTurnPrepareMixin:
         persistence_session_id: Optional[str] = None
         persistence_owner: Optional[str] = None
         title_user_message: Optional[str] = None
+        permission_notice: Optional[str] = None
 
     async def _hmwa_prepare_turn(self, event, source, session_entry, session_key, _quick_key, run_generation):
         """Everything between session resolution and the agent run: session open, task-local env,
@@ -840,8 +841,16 @@ class GatewayTurnPrepareMixin:
         running (history unreadable, a local turn's refused ``@`` references); ``None`` drops the turn
         (inbound text rejected)."""
         from gateway.run import _load_gateway_config
+        from approval.profile_permissions import SETUP_REQUIRED, current_mode
         from approval.yolo import restore_gateway_yolo
+        from gateway.permission_notices import can_notify, send_session_notice
+        mode = await asyncio.to_thread(current_mode)
+        if mode is None:
+            from gateway.session_results import record_unexecuted_failure
+            reply = SETUP_REQUIRED if can_notify(event) or source.platform == Platform.LOCAL else None
+            return record_unexecuted_failure(reply, error=SETUP_REQUIRED), []
         _was_auto_reset, _is_new_session = await self._hmwa_open_session(session_entry, session_key, source)
+        permission_notice = await send_session_notice(self, event, session_key, session_entry.session_id, mode)
         restore_gateway_yolo(session_key, session_entry.yolo)  # None: TurnRunner seeds the launch policy
         context = build_session_context(source, self.config, session_entry, event)
         # Session context variables for tools (task-local, concurrency-safe)
@@ -942,5 +951,5 @@ class GatewayTurnPrepareMixin:
         return self._PreparedTurn(
             history, context_prompt, message_text, persist_user_message, persist_user_timestamp,
             persist_user_display_kind, session_entry.session_id, owner,
-            title_user_message=title_user_message,
+            title_user_message=title_user_message, permission_notice=permission_notice,
         ), _session_env_tokens

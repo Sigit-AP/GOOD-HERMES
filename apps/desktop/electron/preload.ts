@@ -842,5 +842,14 @@ contextBridge.exposeInMainWorld('hermesDesktop', {
     ipcRenderer.on('hermes:open-find-bar', listener)
 
     return () => ipcRenderer.removeListener('hermes:open-find-bar', listener)
+  },
+  // Channel-bound, allowlisted Skydive desktop overlay IPC (never generic invoke).
+  skydiveOverlay: {
+    getState: () => ipcRenderer.invoke('hermes:skydive-overlay:get-state'),
+    setMode: (mode, userConfirmed = false) =>
+      ipcRenderer.invoke('hermes:skydive-overlay:set-mode', { mode, userConfirmed: Boolean(userConfirmed) }),
+    setPrivateApp: (app, userConfirmed = false) =>
+      ipcRenderer.invoke('hermes:skydive-overlay:set-private-app', { app, userConfirmed: Boolean(userConfirmed) }),
+    setRing: ring => ipcRenderer.invoke('hermes:skydive-overlay:set-ring', ring)
   }
 })

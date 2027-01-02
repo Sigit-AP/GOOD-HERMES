@@ -1,0 +1,138 @@
+namespace skydive_qc
+
+@derive(Copy)
+pub struct FixtureStats {
+    pub ok: bool
+    pub total_lines: u64
+    pub event_count: u64
+    pub command_count: u64
+    pub error_count: u64
+}
+
+pub fn validate_fixture_line(line: str) -> u8 {
+    let trimmed = line.trim()
+    if trimmed.is_empty() {
+        return 0
+    }
+    let bytes: [u8] = trimmed
+    let c = std.json.Cursor.new(bytes)
+    try {
+        let dir = c.field("dir")?.as_str()?
+        let kind = c.field("type")?.as_str()?
+        if kind.is_empty() {
+            3
+        } else if dir == "event" {
+            1
+        } else if dir == "command" {
+            2
+        } else {
+            3
+        }
+    } catch {
+        std.json.Bad { .. } => 3
+    }
+}
+
+pub fn validate_fixtures_text(text: str) -> FixtureStats {
+    let lines = text.lines()
+    let total: u64 = 0
+    let events: u64 = 0
+    let cmds: u64 = 0
+    let errs: u64 = 0
+    for line in lines {
+        let code = validate_fixture_line(line)
+        if code == 1 {
+            total += 1
+            events += 1
+        } else if code == 2 {
+            total += 1
+            cmds += 1
+        } else if code == 3 {
+            total += 1
+            errs += 1
+        }
+    }
+    FixtureStats {
+        ok: errs == 0 && total > 0 && events > 0 && cmds > 0,
+        total_lines: total,
+        event_count: events,
+        command_count: cmds,
+        error_count: errs,
+    }
+}
+
+pub fn validate_timers_text(text: str) -> bool {
+    let bytes: [u8] = text
+    let c = std.json.Cursor.new(bytes)
+    try {
+        let ver = c.field("version")?.as_u64()?
+        let arr = c.field("timers")?
+        let count: u64 = 0
+        while arr.next_elem()? is .Some(_) {
+            count += 1
+        }
+        ver == 1 && count >= 3
+    } catch {
+        std.json.Bad { .. } => false
+    }
+}
+
+pub fn validate_voice_intent_text(text: str) -> bool {
+    let bytes: [u8] = text
+    let c = std.json.Cursor.new(bytes)
+    try {
+        let name = c.field("name")?.as_str()?
+        let kinds = c.field("kinds")?
+        let kind_count: u64 = 0
+        while kinds.next_elem()? is .Some(_) {
+            kind_count += 1
+        }
+        let examples = c.field("examples")?
+        let ex_count: u64 = 0
+        while examples.next_elem()? is .Some(_) {
+            ex_count += 1
+        }
+        name == "intent" && kind_count == 11 && ex_count >= 30
+    } catch {
+        std.json.Bad { .. } => false
+    }
+}
+
+pub fn validate_voice_addresses_text(text: str) -> bool {
+    let bytes: [u8] = text
+    let c = std.json.Cursor.new(bytes)
+    try {
+        let count: u64 = 0
+        while c.next_elem()? is .Some(_) {
+            count += 1
+        }
+        count >= 19
+    } catch {
+        std.json.Bad { .. } => false
+    }
+}
+
+pub fn validate_manifest_text(text: str) -> bool {
+    let bytes: [u8] = text
+    let c = std.json.Cursor.new(bytes)
+    try {
+        let ver = c.field("schema_version")?.as_u64()?
+        let runtimes = c.field("runtimes")?
+        let count: u64 = 0
+        let has_blood = false
+        let has_rust = false
+        let has_python = false
+        let has_ts = false
+        while runtimes.next_elem()? is .Some(item) {
+            count += 1
+            let lang = item.field("language")?.as_str()?
+            if lang == "blood" { has_blood = true }
+            if lang == "rust" { has_rust = true }
+            if lang == "python" { has_python = true }
+            if lang == "typescript" { has_ts = true }
+        }
+        ver == 1 && count >= 8 && has_blood && has_rust && has_python && has_ts
+    } catch {
+        std.json.Bad { .. } => false
+    }
+}

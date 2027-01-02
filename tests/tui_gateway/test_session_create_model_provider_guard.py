@@ -16,6 +16,8 @@ def _create(monkeypatch, tmp_path):
 
     (tmp_path / "config.yaml").write_text("model:\n  default: claude-opus-5\n  provider: anthropic\n", encoding="utf-8")
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    from approval.profile_permissions import save_choice
+    save_choice("manual")
     monkeypatch.setattr(server, "_sessions", {})
     monkeypatch.setattr(server, "_load_cfg", dict)
     monkeypatch.setattr(server, "_profile_home", lambda *a: None)
@@ -55,6 +57,8 @@ def test_session_create_keeps_coherent_unlisted_and_custom_pairs(_create, params
     response, sessions = _create(params)
 
     assert "error" not in response, response
+    assert response["result"]["info"]["permission_mode"] == "manual"
+    assert "[Permissions: Manual]" in response["result"]["info"]["permission_notice"]
     session = sessions[response["result"]["session_id"]]
     assert session["model_override"] == {"model": params["model"], "provider": params["provider"]}
 

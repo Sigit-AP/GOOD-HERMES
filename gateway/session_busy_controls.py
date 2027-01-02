@@ -135,34 +135,17 @@ _YOLO_WORDS = {'1': True, 'on': True, 'true': True, '0': False, 'off': False, 'f
 
 
 async def yolo_config(connection, ref, params, write):
-    """Session-scoped /yolo (TUI slash + Shift+Tab, Desktop toggle): this session's approval bypass,
-    never HERMES_YOLO_MODE or approvals.mode. A ``--yolo`` launch is seeded first, so revoking it
-    here is not re-enabled by the next turn's launch seeding. The write goes through the shared
-    ``approval.yolo.toggle_session_yolo`` contract on the route's persisted copy
-    (``SessionEntry.yolo``, restored by ``restore_gateway_yolo``), like the messaging
-    ``/yolo``: persisted before the live flip, so an OFF here is not revived by the next turn."""
-    value = params.get('value')
-    if write and value is not None and str(value).strip().lower() not in _YOLO_WORDS:
-        raise AuthorityRefusal('invalid_params')
+    """Report the profile's effective bypass status to authorized session clients."""
+    from pathlib import Path
+    from approval.context import _get_approval_mode
+    from approval.profile_permissions import WIZARD_ONLY
+    from gateway.run import _profile_runtime_scope
+
     authorize(connection, ref, params, 'session:control' if write else 'session:read')
-    from gateway.session_policy import policy_for_source
-    from approval.gate import is_session_yolo_enabled
-    from approval.yolo import restore_gateway_yolo, toggle_session_yolo
-    live = connection.authority.sessions[ref.session_id]
-    runner = connection.authority.runner
-    policy = policy_for_source(runner, live.source)
-    store = getattr(runner, 'session_store', None)
-    entry = await runner.async_session_store.lookup_by_session_key(live.route) if store is not None else None
-    restore_gateway_yolo(live.route, getattr(entry, 'yolo', None), launch=bool(policy is not None and policy.yolo))
-    # After a restart only the persisted copy is set until the next turn re-arms it: still ON.
-    persisted = getattr(entry, 'yolo', False) is True
-    enabled = is_session_yolo_enabled(live.route) or persisted
     if write:
-        persist = (lambda on: store.set_session_yolo(live.route, on)) if store is not None else None
-        # Off the loop: the persist is a routing-store write (thread-safe), as in the messaging /yolo.
-        enabled = await asyncio.to_thread(
-            toggle_session_yolo, live.route, None if value is None else _YOLO_WORDS[str(value).strip().lower()],
-            persisted=persisted, persist=persist)
+        raise AuthorityRefusal('permission_denied', field='config', detail=WIZARD_ONLY)
+    with _profile_runtime_scope(Path(connection.authority.profile_id)):
+        enabled = await asyncio.to_thread(_get_approval_mode) == 'off'
     return {'key': 'yolo', 'value': '1' if enabled else '0', 'scope': 'session'}
 
 

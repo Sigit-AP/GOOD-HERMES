@@ -93,6 +93,7 @@ _TOOL_MODULES: tuple[str, ...] = (
     "tools.clarify_tool",
     "tools.close_terminal_tool",
     "tools.code_execution_tool",
+    "tools.computer_use_skydive_tools",
     "tools.computer_use_tool",
     "tools.connectors.tool",
     "tools.cronjob_tools",
@@ -1016,6 +1017,9 @@ class ToolRegistry:
         self, name: str, args: dict, *, scope: Optional[str] = None, **kwargs) -> str | dict:
         """Execute a tool handler by name: async handlers bridged via ``run_async()``,
         results normalized, every exception returned as ``{"error": ...}``."""
+        from approval.profile_permissions import tool_refusal
+        if refusal := tool_refusal(name):
+            return tool_error(refusal)
         if refusal := hosted_tool_refusal(name):  # deny-by-default in a hosted scope, before any handler
             return tool_error(refusal)
         entry = self.get_entry(name, scope=scope)

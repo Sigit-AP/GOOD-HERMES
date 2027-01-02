@@ -68,6 +68,22 @@ _DESCRIBE: dict[str, Callable[[dict], tuple[str, str]]] = {
     "search_files": lambda a: (f"Search {a.get('path') or '.'} for {a.get('pattern') or ''}",
                                json.dumps(a, ensure_ascii=False)),
     "computer_use": lambda a: (f"Use your screen: {a.get('action') or ''}", json.dumps(a, ensure_ascii=False)),
+    "computer_use_plan": lambda a: (
+        f"Run desktop plan in {a.get('app') or ''} ({len(a.get('steps') or [])} steps)",
+        json.dumps(a, ensure_ascii=False),
+    ),
+    "computer_use_instant": lambda a: (
+        f"Instant device command: {a.get('utterance') or ''}",
+        json.dumps(a, ensure_ascii=False),
+    ),
+    "computer_use_locate": lambda a: (
+        f"Locate '{a.get('target') or ''}' in {a.get('app') or ''}",
+        json.dumps(a, ensure_ascii=False),
+    ),
+    "computer_use_watch_click": lambda a: (
+        f"Watch and click '{a.get('target') or ''}' in {a.get('app') or ''}",
+        json.dumps(a, ensure_ascii=False),
+    ),
 }
 
 

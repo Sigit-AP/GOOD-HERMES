@@ -1,0 +1,424 @@
+# Builds the installers: a DMG on macOS, a setup .exe on Windows, and a .deb and an archive on Linux.
+# Download them from the run's artifacts. A v* tag also attaches them all, with a SHA256SUMS file, to a draft
+# GitHub Release, under the names the README's download buttons use. A maintainer publishes it from the Releases page.
+name: Build installers
+
+# Runs nightly on main, on v* tags, and by hand. To build a PR branch: gh workflow run build.yml --ref <branch>
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos-dmg
+            path: src-tauri/target/release/bundle/dmg/*.dmg
+          - os: windows-latest
+            name: windows-exe
+            path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          # Builds against an older glibc. The agent still needs the system python3 to be 3.12 (see build-linux.sh).
+          - os: ubuntu-22.04
+            name: linux-deb
+            path: src-tauri/target/release/bundle/deb/*.deb
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+      - name: Linux build packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          xargs -a scripts/linux-packages.txt sudo apt-get install -y -qq xvfb
+      - run: npm ci
+      - name: Build the DMG
+        if: runner.os == 'macOS'
+        run: scripts/build-dmg.sh
+      - name: Build the setup .exe
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/build-exe.ps1
+      # The runtime check needs a display to find a desktop session.
+      - name: Build the .deb and the archive
+        if: runner.os == 'Linux'
+        run: xvfb-run -a scripts/build-linux.sh
+      # The largest packages and folders of the agent runtime the installer bundles, in the run's summary.
+      - name: What takes space in the agent runtime
+        shell: bash
+        run: |
+          python=build/runtime/bin/python3
+          [ "$RUNNER_OS" != Windows ] || python=build/runtime/python.exe
+          "$python" -B -s scripts/runtime_sizes.py build/runtime --summary "$GITHUB_STEP_SUMMARY"
+      # That feature installs an update without a click (qa/update/build-test-app.sh checks that this finds it).
+      - name: The app is not the update test's
+        shell: bash
+        run: |
+          program=src-tauri/target/release/openskydive
+          [ "$RUNNER_OS" != Windows ] || program="$program.exe"
+          # grep ends with 1 when it finds nothing, and with 2 when it cannot read the program, which stops this step.
+          found="$(grep -ac OPENSKYDIVE_TEST_UPDATE "$program" || [ $? = 1 ])"
+          [ "$found" = 0 ] || { echo "built with the feature update-test" >&2; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: runner.os == 'Linux'
+        with:
+          name: linux-archive
+          path: src-tauri/target/release/bundle/archive/*.tar.xz
+          if-no-files-found: error
+          retention-days: 7
+
+  # The .deb installed with apt as a user does (its dependencies resolved), checked from the installed paths and
+  # removed (scripts/check-linux-install.sh). Not a step of the build above: the .deb asks for a system python3 the
+  # agent's driver is staged for (3.11 to 3.15), which the ubuntu-22.04 it is built on does not have. x86_64 only.
+  linux-deb-install:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-deb
+          path: deb
+      - name: A display for the checks (not the package's dependencies, which apt resolves from the .deb)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+      - name: Install, check and remove the .deb
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" scripts/check-linux-install.sh deb/*.deb
+
+  # The same .deb on the other system Pythons it is staged for (scripts/linux_driver_pythons.py): apt installs it and
+  # the driver loads on that system's python3. On Ubuntu 22.04 (python3 3.10) apt must refuse it, naming python3.
+  linux-deb-pythons:
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "debian:13", "ubuntu:26.04", "ubuntu:22.04"]
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-deb
+          path: deb
+      - name: Install the .deb with apt, and load the driver on the system python3
+        if: matrix.image != 'ubuntu:22.04'
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./deb/*.deb
+          driver="$(echo /usr/lib/*/bridge/runtime/lib/python3.*/site-packages/computer_use/_resources/os_adapter/linux/.build/runtime)"
+          /usr/bin/python3 -I scripts/linux_driver_pythons.py check "$driver"
+      - name: apt refuses the .deb, naming the python3 it needs
+        if: matrix.image == 'ubuntu:22.04'
+        run: |
+          apt-get update -qq
+          # Without -qq: that hides the line saying which dependency is missing.
+          if DEBIAN_FRONTEND=noninteractive apt-get install -y ./deb/*.deb >apt.log 2>&1; then
+            echo "apt installed the .deb on Ubuntu 22.04, whose python3 the driver is not staged for" >&2; exit 1
+          fi
+          cat apt.log
+          grep -F 'Depends: python3 (>= 3.11)' apt.log
+
+  # The archive on distributions without apt, with the packages docs/linux.md lists (scripts/check-linux-archive.sh).
+  linux-archive-install:
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: "fedora:45"
+            manager: dnf
+          - image: "archlinux:latest"
+            manager: pacman
+          - image: "opensuse/tumbleweed"
+            manager: zypper
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-archive
+          path: archive
+      - name: Install the packages, unpack the archive and check it
+        run: docker run --rm -v "$PWD:/repo" -w /repo ${{ matrix.image }} scripts/check-linux-archive.sh ${{ matrix.manager }} archive/*.tar.xz
+
+  # What a person keeps when the last release is updated to this build (qa/update/). A release does not wait for these.
+  # On a Mac: the permissions and saved keys, with a certificate made for the test.
+  update-macos:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-dmg
+          path: new
+      - run: curl -fsSL -o openSkydive-macOS.dmg "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/openSkydive-macOS.dmg"
+        shell: bash
+      - run: qa/update/macos.sh openSkydive-macOS.dmg new/*.dmg
+
+  update-windows:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-exe
+          path: new
+      - run: curl -fsSL -o openSkydive-Windows-setup.exe "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/openSkydive-Windows-setup.exe"
+        shell: bash
+      - run: qa\update\windows.ps1 -Old openSkydive-Windows-setup.exe -New (Get-Item new\*-setup.exe).FullName
+        shell: pwsh
+
+  update-linux:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-deb
+          path: new
+      - run: curl -fsSL -o openSkydive-Linux.deb "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/openSkydive-Linux.deb"
+        shell: bash
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+      - run: xvfb-run -a -s "-screen 0 1920x1080x24" qa/update/linux.sh openSkydive-Linux.deb new/*.deb
+
+  # The installed app updates itself to this build, as after a click on Install and restart. It has a key and an address
+  # made for the test (qa/update/in_app.py).
+  update-in-app-macos:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: qa/update/build-test-app.sh "$RUNNER_TEMP/update-key"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-dmg
+          path: new
+      - run: qa/update/in-app-macos.sh new/*.dmg "$RUNNER_TEMP/update-key"
+
+  update-in-app-windows:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: qa/update/build-test-app.sh "$RUNNER_TEMP/update-key"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-exe
+          path: new
+      - run: qa/update/in-app-windows.sh new/*-setup.exe "$RUNNER_TEMP/update-key"
+
+  # The files an installed app updates itself with are signed as a release signs them, with a key made for the test.
+  update-signatures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq minisign
+      - run: qa/update/signatures.sh
+
+  # Signs the Mac app of a release with the maintainers' certificate, so that macOS takes each release for the same app
+  # and keeps its permissions (docs/building.md). The certificate is a secret of the `release` environment, and only
+  # this job reads it: it runs three scripts of this repository on the built disk image and installs no dependency.
+  # Only official tags use the protected signing environment. Branch builds never need release credentials.
+  sign-macos:
+    if: github.repository == 'ThinkFlowLab/openSkydive' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: macos-latest
+    environment: release
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-dmg
+          path: built
+      - name: Sign the app
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          MAC_CERT_SHA1: ${{ vars.MAC_CERT_SHA1 }}
+        run: scripts/sign-mac-release.sh built/*.dmg signed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-signed
+          path: signed/*
+          if-no-files-found: error
+          retention-days: 7
+
+  # Signs the files an installed app updates itself with and writes latest.json, which names them. The app refuses a file
+  # the update key did not sign for that version. npm ci runs no package's own script.
+  # It waits for the in-app update tests: a release that cannot update itself can only be replaced by hand.
+  sign-updates:
+    needs: [sign-macos, update-signatures, update-in-app-macos, update-in-app-windows]
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq minisign
+      - name: Sign the update files
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.UPDATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.UPDATE_KEY_PASSWORD }}
+        run: |
+          mkdir updates
+          cp artifacts/macos-signed/openSkydive-macOS.app.tar.gz updates/
+          cp artifacts/windows-exe/*-setup.exe updates/openSkydive-Windows-setup.exe
+          scripts/sign-updates.sh "$GITHUB_REF_NAME" updates
+      - run: scripts/verify-updates.sh updates
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update-manifest
+          path: updates/latest.json
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    # The default success() condition also blocks a draft if signing was skipped.
+    if: startsWith(github.ref, 'refs/tags/v') && needs.sign-updates.result == 'success'
+    needs: [build, sign-updates]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # gh release create --draft neither refuses a tag that has a release nor deletes a draft after a failed
+          # upload, so a second run for the same tag would add a second draft.
+          if err=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft 2>&1 >/dev/null); then
+            echo "A release for $GITHUB_REF_NAME already exists. If it is a draft that an earlier run left, delete it on the Releases page and run this job again." >&2
+            exit 1
+          elif [ "$err" != "release not found" ]; then
+            echo "Could not check for a release for $GITHUB_REF_NAME. gh said: $err" >&2
+            exit 1
+          fi
+          mac=artifacts/macos-signed
+          updates=("$mac/openSkydive-macOS.app.tar.gz" artifacts/update-manifest/latest.json)
+          cp "$mac"/*.dmg openSkydive-macOS.dmg
+          cp artifacts/windows-exe/*-setup.exe openSkydive-Windows-setup.exe
+          cp artifacts/linux-deb/*.deb openSkydive-Linux.deb
+          cp artifacts/linux-archive/*.tar.xz openSkydive-Linux.tar.xz
+          sha256sum openSkydive-macOS.dmg openSkydive-Windows-setup.exe openSkydive-Linux.deb openSkydive-Linux.tar.xz > SHA256SUMS
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > notes.md
+          printf '\nUsers on 0.3.1 or earlier must install this signed build manually. On Apple silicon Macs, reauthorize Jiuwen CUA once. Future signed updates on Apple silicon and Windows x64 appear under Settings → Updates.\n' >> notes.md
+          printf '\nFound this release useful? [Star openSkydive on GitHub](https://github.com/ThinkFlowLab/openSkydive).\n' >> notes.md
+          gh release create "$GITHUB_REF_NAME" openSkydive-macOS.dmg openSkydive-Windows-setup.exe \
+            openSkydive-Linux.deb openSkydive-Linux.tar.xz SHA256SUMS "${updates[@]}" \
+            --repo "$GITHUB_REPOSITORY" --title "openSkydive $GITHUB_REF_NAME" --notes-file notes.md --draft
